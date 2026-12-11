@@ -307,3 +307,39 @@ pip install -r requirements.txt
 - Không chụp màn hình có token.
 - Không public các file `dead_tokens.txt`, `token_details.csv`, `evs.txt`, `user_info.txt`.
 - Nếu nghi token bị lộ, đăng xuất tài khoản Discord trên mọi thiết bị hoặc đổi mật khẩu để token cũ mất hiệu lực.
+
+## Triển Khai Dashboard Bằng systemd (VPS)
+
+Cách này chạy `dashboard.py` (bản web) như một service tự khởi động lại khi VPS reboot hoặc tiến trình chết, thay cho `screen`.
+
+### 1. Đưa code lên VPS và tạo venv
+
+```bash
+sudo mkdir -p /opt/Discord_Voice
+# Sao chép toàn bộ thư mục project vào /opt/Discord_Voice (scp/rsync/git clone tùy cách của bạn)
+cd /opt/Discord_Voice
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+Đặt file `tokens.txt` và file `.env` (tạo từ `.env.example`, gồm `DASHBOARD_PASSWORD`, `JWT_SECRET`) vào cùng thư mục `/opt/Discord_Voice`.
+
+### 2. Cài systemd unit
+
+```bash
+sudo cp deploy/discord-voice.service /etc/systemd/system/discord-voice.service
+sudo systemctl edit discord-voice.service   # sửa WorkingDirectory/ExecStart/User nếu project không nằm ở /opt/Discord_Voice
+sudo systemctl daemon-reload
+sudo systemctl enable --now discord-voice
+```
+
+Kiểm tra service:
+
+```bash
+systemctl status discord-voice
+journalctl -u discord-voice -f
+```
+
+### 3. Cấu hình trong web UI
+
+Mở dashboard (link LAN hoặc link tunnel in trong log bằng `journalctl -u discord-voice -f`), đăng nhập, rồi mở mục Settings để đặt Owner ID, Discord webhook và các tùy chọn thông báo/lọc token. Link tunnel mới sẽ được gửi tới webhook và DM cho owner theo các tùy chọn đó.

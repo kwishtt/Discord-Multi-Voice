@@ -228,6 +228,17 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 .tunnel-url{color:var(--accent);font-family:var(--mono);font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;}
 .tunnel-url:hover{text-decoration:underline;}
 
+/* ---------- Tabs ---------- */
+.tab-bar{display:flex;gap:4px;overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:6px;scrollbar-width:none;}
+.tab-bar::-webkit-scrollbar{display:none;}
+.tab-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:38px;padding:8px 18px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--text-muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s;}
+.tab-btn:hover{color:var(--text);background:var(--surface-3);}
+.tab-btn[aria-selected="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
+.tab-btn .ico{width:15px;height:15px;}
+.tab-panel{display:grid;gap:16px;}
+.tab-panel[hidden]{display:none !important;}
+#panel-log .log-console{height:min(540px,62vh);}
+
 /* ---------- Language ---------- */
 .lang-switch{display:flex;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px;}
 .lang-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:none;border-radius:999px;padding:4px 10px;color:var(--text-muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s,color .15s;}
@@ -253,6 +264,7 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 @media (max-width:1180px){
   .main-grid{grid-template-columns:1fr;}
   .side-col{position:static;}
+  .bottom-grid{grid-template-columns:1fr;}
 }
 
 /* ---------- Bot cards ---------- */
@@ -306,7 +318,90 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 .chevron{display:inline-flex;color:var(--text-muted);transition:transform .18s;}
 .token-head.open .chevron{transform:rotate(180deg);}
 #token-textarea{width:100%;height:180px;resize:vertical;font-family:var(--mono);font-size:12px;margin:14px 0 10px;}
-.token-actions{display:flex;justify-content:flex-end;}
+.token-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;}
+
+/* ---------- Token health & rows ---------- */
+.health-short{font-size:11.5px;}
+.health-short .h-valid{color:var(--green);font-weight:700;}
+.health-short .h-invalid{color:var(--red);font-weight:700;}
+.health-short .h-unknown{color:var(--yellow);font-weight:700;}
+.bottom-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start;}
+.health-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px;}
+.health-bar:empty{display:none;}
+.health-chip{display:inline-flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--text-muted);}
+.health-chip b{color:var(--text);font-variant-numeric:tabular-nums;}
+.health-dot{width:8px;height:8px;border-radius:50%;background:var(--gray);flex:0 0 auto;}
+.health-chip.valid .health-dot{background:var(--green);}
+.health-chip.invalid .health-dot{background:var(--red);}
+.health-chip.unknown .health-dot{background:var(--yellow);}
+.health-checked{color:var(--text-faint);font-size:11.5px;margin-left:auto;}
+.token-rows{max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-2);}
+.token-row{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--border);font-size:12px;}
+.token-row:last-child{border-bottom:none;}
+.token-index{color:var(--text-faint);min-width:36px;font-variant-numeric:tabular-nums;flex:0 0 auto;}
+.token-masked{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);}
+.token-empty{padding:16px 12px;text-align:center;color:var(--text-faint);font-size:12.5px;}
+.token-badge-valid{color:var(--green);border-color:var(--green);background:rgba(35,165,90,.12);}
+.token-badge-invalid{color:var(--red);border-color:var(--red);background:rgba(242,63,67,.12);}
+.token-badge-unknown{color:var(--yellow);border-color:var(--yellow);background:rgba(240,178,50,.12);}
+.token-badge-unchecked{color:var(--gray);border-color:var(--gray);background:rgba(128,132,142,.12);}
+.token-badge-locked{color:#c084fc;border-color:#a855f7;background:rgba(168,85,247,.14);}
+.health-chip.locked .health-dot{background:#a855f7;}
+.health-short .h-locked{color:#c084fc;font-weight:700;}
+.dead-group{margin-top:12px;border:1px dashed rgba(242,63,67,.45);border-radius:var(--radius);background:rgba(242,63,67,.06);}
+.dead-head{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;background:none;border:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left;}
+.dead-head .chevron{transition:transform .18s;}
+.dead-head.open .chevron{transform:rotate(180deg);}
+#dead-body{padding:0 12px 12px;}
+.dead-rows{background:var(--surface);margin-bottom:2px;}
+.dead-hint{color:var(--text-faint);font-size:11.5px;margin:8px 0 0;}
+.token-edit-label{margin-top:16px;}
+#token-textarea{margin:6px 0 10px;}
+
+/* ---------- Settings ---------- */
+.panel-sub{color:var(--text-faint);font-size:12px;margin-top:2px;}
+.settings-group{padding:14px 0;border-top:1px solid var(--border);}
+.settings-group:first-of-type{border-top:none;padding-top:2px;}
+.settings-group-title{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text-faint);margin-bottom:12px;}
+.settings-field{display:flex;flex-direction:column;gap:5px;margin-bottom:14px;}
+.settings-field:last-child{margin-bottom:0;}
+.field-label{display:block;color:var(--text-muted);font-size:12px;font-weight:600;margin-bottom:5px;}
+.hint{display:block;color:var(--text-faint);font-size:11.5px;font-weight:400;line-height:1.45;}
+.webhook-row{display:flex;gap:8px;align-items:stretch;}
+.webhook-row input{flex:1;min-width:0;}
+.webhook-row .btn{flex:0 0 auto;}
+.webhook-status{margin-top:2px;}
+.switch-row{flex-direction:row;align-items:flex-start;gap:12px;padding:10px 0;cursor:pointer;position:relative;}
+.settings-group .switch-row:not(:last-child){border-bottom:1px solid var(--border);}
+.switch-input{position:absolute;opacity:0;width:40px;height:22px;margin:0;cursor:pointer;}
+.switch-track{width:40px;height:22px;border-radius:999px;background:var(--surface-3);border:1px solid var(--border-strong);flex:0 0 auto;position:relative;transition:background .15s,border-color .15s;margin-top:1px;}
+.switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-muted);transition:transform .15s,background .15s;}
+.switch-input:checked + .switch-track{background:var(--accent);border-color:var(--accent);}
+.switch-input:checked + .switch-track::after{transform:translateX(18px);background:#fff;}
+.switch-input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:2px;}
+.switch-input:disabled + .switch-track{opacity:.5;}
+.switch-text{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.switch-label{color:var(--text);font-size:13px;font-weight:600;}
+.switch-hint{color:var(--text-faint);font-size:11.5px;font-weight:400;line-height:1.45;}
+.settings-actions{display:flex;justify-content:flex-end;margin-top:16px;}
+.settings-actions .btn{min-width:160px;}
+
+/* ---------- Restart banner, danger zone, system, quick-add ---------- */
+.restart-banner{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:400;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--accent);border-radius:999px;padding:10px 18px;box-shadow:var(--shadow);font-size:13px;font-weight:600;max-width:calc(100vw - 32px);}
+.danger-zone{border-top:1px solid rgba(242,63,67,.35);}
+.settings-group-title.danger-title{color:var(--red);}
+.danger-actions{display:grid;gap:10px;margin-top:14px;}
+.danger-actions .btn{width:100%;}
+.danger-sub{margin-top:16px;padding-top:14px;border-top:1px dashed var(--border);}
+.panel-head-actions{display:flex;gap:4px;align-items:center;}
+.system-status{display:grid;}
+.sys-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px;}
+.sys-row:last-child{border-bottom:none;}
+.sys-label{color:var(--text-muted);font-weight:600;}
+.sys-value{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;min-width:0;}
+.quickadd-block{margin-top:14px;}
+#token-quickadd{width:100%;height:84px;resize:vertical;font-family:var(--mono);font-size:12px;margin:6px 0;}
+.token-actions .btn-add-quick{margin-right:auto;}
 
 /* ---------- Channel picker & chat ---------- */
 .channel-list{display:grid;gap:6px;max-height:320px;overflow-y:auto;margin:4px 0 16px;}
@@ -320,12 +415,6 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 #chat-message{width:100%;height:80px;resize:vertical;}
 
 /* ---------- Message reaction ---------- */
-.reaction-emoji{display:flex;align-items:flex-end;gap:10px;margin-bottom:10px;}
-.reaction-emoji label{flex:1;min-width:0;}
-.emoji-preview{width:54px;height:42px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:20px;overflow:hidden;white-space:nowrap;flex:0 0 auto;}
-.emoji-picker{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px;max-height:190px;overflow-y:auto;}
-.emoji-option{display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;height:36px;background:transparent;border:1px solid transparent;border-radius:8px;cursor:pointer;}
-.emoji-option:hover,.emoji-option:focus-visible{background:var(--surface-3);border-color:var(--border-strong);}
 .spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .7s linear infinite;display:inline-block;flex:0 0 auto;}
 @keyframes spin{to{transform:rotate(360deg);}}
 input.invalid{border-color:var(--red) !important;}
@@ -358,8 +447,7 @@ input.invalid{border-color:var(--red) !important;}
   .toggle-btn{min-height:44px;}
   .btn{min-height:44px;}
   .bulk-grid{grid-template-columns:repeat(2,1fr);}
-  .emoji-picker{grid-template-columns:repeat(6,1fr);}
-  .reaction-emoji{flex-wrap:wrap;}
+  .tab-btn{flex:1 0 auto;min-height:44px;padding:8px 10px;font-size:12.5px;}
   .toast-container{top:auto;bottom:16px;right:10px;left:10px;width:auto;}
 }
 </style>
@@ -367,6 +455,11 @@ input.invalid{border-color:var(--red) !important;}
 <body>
 
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+<div id="restart-banner" class="restart-banner hidden" role="alert">
+  <span class="spinner"></span>
+  <span data-i18n="msg_server_restarting">Server is restarting…</span>
+</div>
 
 <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
   <div class="modal">
@@ -436,11 +529,15 @@ input.invalid{border-color:var(--red) !important;}
       <span class="logo"><span class="logo-mark"><span class="ico" data-icon="bot"></span></span>kwishtt</span>
       <span class="pill"><span data-i18n="stats_mode">Mode</span>: <b id="stat-mode">—</b></span>
       <span class="pill"><span data-i18n="stats_uptime">Uptime</span>: <b id="stat-uptime">00:00:00</b></span>
-      <span class="pill"><span class="ico" data-icon="key"></span><span data-i18n="stats_tokens">Tokens</span>: <b id="stat-tokens">0</b></span>
+      <span class="pill"><span class="ico" data-icon="key"></span><span data-i18n="stats_tokens">Tokens</span>: <b id="stat-tokens">0</b><span id="tokens-health-short" class="health-short hidden"></span></span>
       <div class="header-right">
         <span class="tunnel">
           <span class="ico" data-icon="globe" title="Tunnel"></span>
           <a id="tunnel-url" class="tunnel-url" href="#" target="_blank" rel="noopener">-</a>
+          <button id="restart-tunnel" class="icon-btn" type="button" data-i18n-title="title_restart_tunnel" aria-label="Restart tunnel">
+            <span class="spinner hidden" id="tunnel-restart-spinner"></span>
+            <span class="ico" id="tunnel-restart-icon" data-icon="refresh"></span>
+          </button>
           <button id="copy-tunnel" class="icon-btn" type="button" disabled data-i18n-title="title_copy_tunnel" aria-label="Copy tunnel URL">
             <span class="ico" data-icon="copy"></span>
           </button>
@@ -478,6 +575,22 @@ input.invalid{border-color:var(--red) !important;}
       </div>
     </section>
 
+    <nav class="tab-bar" role="tablist" aria-label="Dashboard sections">
+      <button type="button" class="tab-btn" id="tab-control" role="tab" aria-selected="true" aria-controls="panel-control" data-tab="control" tabindex="0">
+        <span class="ico" data-icon="bot"></span><span data-i18n="tab_control">Control</span>
+      </button>
+      <button type="button" class="tab-btn" id="tab-tokens" role="tab" aria-selected="false" aria-controls="panel-tokens" data-tab="tokens" tabindex="-1">
+        <span class="ico" data-icon="key"></span><span data-i18n="tab_tokens">Tokens</span>
+      </button>
+      <button type="button" class="tab-btn" id="tab-log" role="tab" aria-selected="false" aria-controls="panel-log" data-tab="log" tabindex="-1">
+        <span class="ico" data-icon="activity"></span><span data-i18n="tab_log">Log</span>
+      </button>
+      <button type="button" class="tab-btn" id="tab-settings" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" tabindex="-1">
+        <span class="ico" data-icon="settings"></span><span data-i18n="tab_settings">Settings</span>
+      </button>
+    </nav>
+
+    <div class="tab-panel" id="panel-control" role="tabpanel" aria-labelledby="tab-control" tabindex="0">
     <main class="main-grid">
       <section class="panel">
         <div class="panel-head">
@@ -582,59 +695,197 @@ input.invalid{border-color:var(--red) !important;}
         <section class="panel">
           <div class="panel-head"><h2 data-i18n="reaction_title">Discord Message Reaction</h2></div>
           <div class="control-row">
-            <label class="grow"><span data-i18n="lbl_channel_id">Channel ID</span>
-              <input id="reaction-channel" type="text" inputmode="numeric" autocomplete="off" data-i18n-ph="ph_snowflake" placeholder="e.g. 123456789012345678">
-            </label>
-            <label class="grow"><span data-i18n="lbl_message_id">Message ID</span>
-              <input id="reaction-message" type="text" inputmode="numeric" autocomplete="off" data-i18n-ph="ph_snowflake" placeholder="e.g. 123456789012345678">
+            <label class="grow"><span data-i18n="lbl_message_link">Discord message link</span>
+              <input id="reaction-link" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="ph_reaction_link" placeholder="https://discord.com/channels/.../.../...">
             </label>
           </div>
-          <div class="reaction-emoji">
-            <label><span data-i18n="lbl_emoji">Emoji</span>
-              <input id="reaction-emoji-input" type="text" autocomplete="off" data-i18n-ph="ph_emoji" placeholder="Unicode emoji, :name: or name:id">
-            </label>
-            <div class="emoji-preview" id="reaction-preview" aria-live="polite">?</div>
-            <button id="reaction-emoji-toggle" class="icon-btn" type="button" aria-expanded="false" data-i18n-title="title_choose_emoji" aria-label="Choose emoji">
-              <span class="ico" data-icon="smile"></span>
-            </button>
-          </div>
-          <div id="reaction-picker" class="emoji-picker hidden" role="listbox" aria-label="Emoji picker"></div>
           <div class="control-row">
             <button id="reaction-send" class="btn btn-primary btn-block" type="button">
               <span class="spinner hidden" id="reaction-spinner"></span>
               <span class="ico" data-icon="send"></span>
-              <span data-i18n="btn_send_reaction">Send Reaction</span>
+              <span data-i18n="btn_send_reaction">React with first emoji in message</span>
             </button>
           </div>
         </section>
 
+      </aside>
+    </main>
+    </div>
+
+    <div class="tab-panel" id="panel-tokens" role="tabpanel" aria-labelledby="tab-tokens" tabindex="0" hidden>
+      <section class="panel">
+        <button class="token-head" id="token-head" type="button" aria-expanded="false" aria-controls="token-body">
+          <span class="chevron"><span class="ico" data-icon="chevron"></span></span>
+          <h2 data-i18n="token_title">Token Manager</h2>
+          <span class="token-count" id="token-count">Managing 0 tokens</span>
+        </button>
+        <div id="token-body" class="hidden">
+          <div id="tokens-health-bar" class="health-bar" aria-live="polite"></div>
+          <div id="token-rows" class="token-rows"></div>
+          <div id="dead-group" class="dead-group hidden">
+            <button class="dead-head" id="dead-head" type="button" aria-expanded="false" aria-controls="dead-body">
+              <span class="chevron"><span class="ico" data-icon="chevron"></span></span>
+              <span id="dead-title">Non-valid tokens</span>
+            </button>
+            <div id="dead-body" class="hidden">
+              <div id="dead-rows" class="token-rows dead-rows"></div>
+              <p class="dead-hint" data-i18n="invalid_tokens_hint">Invalid tokens are kept in dead_tokens.txt for review. Locked tokens stay in the token list but are excluded from launch.</p>
+            </div>
+          </div>
+          <label class="token-edit-label"><span data-i18n="token_edit_hint">Full tokens — one per line</span></label>
+          <textarea id="token-textarea" spellcheck="false" data-i18n-ph="ph_tokens" placeholder="One token per line..."></textarea>
+          <div class="quickadd-block">
+            <span class="field-label" data-i18n="token_quickadd_title">Quick-add tokens</span>
+            <textarea id="token-quickadd" spellcheck="false" data-i18n-ph="ph_tokens" placeholder="One token per line..."></textarea>
+            <span class="hint" data-i18n="token_quickadd_hint">Paste tokens here (one per line). They are merged into the current list when you add or save.</span>
+          </div>
+          <div class="token-actions">
+            <button id="add-quick-tokens" class="btn btn-add-quick" type="button">
+              <span class="ico" data-icon="plus"></span>
+              <span data-i18n="btn_add_quick_tokens">Add to list</span>
+            </button>
+            <button id="filter-tokens" class="btn" type="button">
+              <span class="spinner hidden" id="filter-spinner"></span>
+              <span class="ico" data-icon="filter"></span>
+              <span id="filter-label" data-i18n="btn_filter_tokens">Filter invalid / expired tokens</span>
+            </button>
+            <button id="save-tokens" class="btn btn-primary" type="button">
+              <span class="ico" data-icon="save"></span><span data-i18n="btn_save_tokens">Save Tokens</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <div class="tab-panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden>
         <section class="panel">
           <div class="panel-head">
             <h2 data-i18n="log_title">Log Console</h2>
-            <button id="clear-logs" class="btn btn-ghost btn-sm" type="button">
-              <span class="ico" data-icon="trash"></span><span data-i18n="btn_clear_logs">Clear</span>
-            </button>
+            <span class="panel-head-actions">
+              <button id="download-logs" class="btn btn-ghost btn-sm" type="button" data-i18n-title="title_download_logs" title="Download logs (.txt)">
+                <span class="ico" data-icon="download"></span><span data-i18n="btn_download_logs">Download</span>
+              </button>
+              <button id="clear-logs" class="btn btn-ghost btn-sm" type="button">
+                <span class="ico" data-icon="trash"></span><span data-i18n="btn_clear_logs">Clear</span>
+              </button>
+            </span>
           </div>
           <div id="log-console" class="log-console" role="log" aria-live="polite"></div>
         </section>
-      </aside>
-    </main>
 
-    <section class="panel">
-      <button class="token-head" id="token-head" type="button" aria-expanded="false" aria-controls="token-body">
-        <span class="chevron"><span class="ico" data-icon="chevron"></span></span>
-        <h2 data-i18n="token_title">Token Manager</h2>
-        <span class="token-count" id="token-count">Managing 0 tokens</span>
-      </button>
-      <div id="token-body" class="hidden">
-        <textarea id="token-textarea" spellcheck="false" data-i18n-ph="ph_tokens" placeholder="One token per line..."></textarea>
-        <div class="token-actions">
-          <button id="save-tokens" class="btn btn-primary" type="button">
-            <span class="ico" data-icon="save"></span><span data-i18n="btn_save_tokens">Save Tokens</span>
+    </div>
+
+    <div class="tab-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+      <div class="bottom-grid">
+      <section class="panel" id="settings-panel">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="settings_title">Settings</h2>
+            <div class="panel-sub" data-i18n="settings_subtitle">Owner, webhook and notifications</div>
+          </div>
+          <span class="logo-mark"><span class="ico" data-icon="settings"></span></span>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-title" data-i18n="settings_group_owner">Owner &amp; Webhook</div>
+          <label class="settings-field"><span data-i18n="settings_owner">Owner ID</span>
+            <input id="settings-owner" type="text" inputmode="numeric" autocomplete="off" data-i18n-ph="ph_snowflake" placeholder="e.g. 123456789012345678">
+            <span class="hint" data-i18n="settings_owner_hint">Numeric Discord user ID (snowflake, 17–20 digits). Powers the &lt;!message&gt; echo command and receiving the new tunnel link by DM.</span>
+          </label>
+          <div class="settings-field">
+            <span class="field-label" data-i18n="settings_webhook">Discord Webhook URL</span>
+            <span class="webhook-row">
+              <input id="settings-webhook" type="password" autocomplete="off" aria-label="Discord Webhook URL" data-i18n-ph="ph_webhook" placeholder="https://discord.com/api/webhooks/...">
+              <button id="settings-webhook-clear" class="btn btn-sm hidden" type="button" data-i18n="btn_clear_webhook">Clear webhook</button>
+            </span>
+            <span class="hint" data-i18n="settings_webhook_hint">Leave the masked value untouched to keep the saved webhook. Delete the content and save to clear it.</span>
+            <span class="webhook-status"><span id="settings-webhook-status" class="badge badge-connecting">—</span></span>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-title" data-i18n="settings_group_notify">Notifications &amp; automation</div>
+          <label class="switch-row">
+            <input id="settings-notify-dm" class="switch-input" type="checkbox">
+            <span class="switch-track"></span>
+            <span class="switch-text">
+              <span class="switch-label" data-i18n="settings_notify_dm">Notify new link via DM</span>
+              <span class="switch-hint" data-i18n="settings_notify_dm_hint">Send the new tunnel link to the Owner by direct message when it changes.</span>
+            </span>
+          </label>
+          <label class="switch-row">
+            <input id="settings-auto-filter" class="switch-input" type="checkbox">
+            <span class="switch-track"></span>
+            <span class="switch-text">
+              <span class="switch-label" data-i18n="settings_auto_filter">Auto-filter bad tokens on START</span>
+              <span class="switch-hint" data-i18n="settings_auto_filter_hint">Remove invalid or expired tokens before starting the bots.</span>
+            </span>
+          </label>
+          <label class="switch-row">
+            <input id="settings-enable-tunnel" class="switch-input" type="checkbox">
+            <span class="switch-track"></span>
+            <span class="switch-text">
+              <span class="switch-label" data-i18n="settings_enable_tunnel">Enable tunnel</span>
+              <span class="switch-hint" data-i18n="settings_enable_tunnel_hint">Start the Cloudflare tunnel and expose the public dashboard URL.</span>
+            </span>
+          </label>
+          <label class="switch-row">
+            <input id="settings-auto-start" class="switch-input" type="checkbox">
+            <span class="switch-track"></span>
+            <span class="switch-text">
+              <span class="switch-label" data-i18n="settings_auto_start">Auto-start bots on boot</span>
+              <span class="switch-hint" data-i18n="settings_auto_start_hint">Start the bots automatically when the server starts, using the saved settings.</span>
+            </span>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button id="save-settings" class="btn btn-primary" type="button">
+            <span class="spinner hidden" id="settings-spinner"></span>
+            <span class="ico" data-icon="save"></span>
+            <span data-i18n="btn_save_settings">Save Settings</span>
           </button>
         </div>
+        <div class="settings-group danger-zone">
+          <div class="settings-group-title danger-title" data-i18n="settings_group_danger">Danger zone</div>
+          <label class="settings-field"><span data-i18n="lbl_current_password">Current password</span>
+            <input id="settings-current-password" type="password" autocomplete="current-password" data-i18n-ph="ph_current_password" placeholder="Current password">
+          </label>
+          <label class="settings-field"><span data-i18n="lbl_new_password">New password</span>
+            <input id="settings-new-password" type="password" autocomplete="new-password" data-i18n-ph="ph_new_password" placeholder="New password">
+          </label>
+          <div class="danger-actions">
+            <button id="change-password" class="btn" type="button">
+              <span class="spinner hidden" id="password-spinner"></span>
+              <span class="ico" data-icon="key"></span>
+              <span data-i18n="btn_change_password">Change password</span>
+            </button>
+          </div>
+          <div class="danger-sub">
+            <span class="hint" data-i18n="settings_restart_hint" style="margin-bottom:10px">Restarting the dashboard briefly disconnects bots and the tunnel. This page reconnects automatically.</span>
+            <div class="danger-actions" style="margin-top:0">
+              <button id="restart-dashboard" class="btn btn-danger" type="button">
+                <span class="ico" data-icon="power"></span>
+                <span data-i18n="btn_restart_dashboard">Restart dashboard</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="sys_title">System</h2>
+            <span class="logo-mark"><span class="ico" data-icon="activity"></span></span>
+          </div>
+          <div class="system-status">
+            <div class="sys-row"><span class="sys-label" data-i18n="sys_uptime">Process uptime</span><span class="sys-value" id="sys-uptime-val">—</span></div>
+            <div class="sys-row"><span class="sys-label" data-i18n="sys_load">Load / CPU</span><span class="sys-value" id="sys-load-val">—</span></div>
+            <div class="sys-row"><span class="sys-label" data-i18n="sys_ram">RAM used</span><span class="sys-value" id="sys-ram-val">—</span></div>
+            <div class="sys-row"><span class="sys-label" data-i18n="sys_disk_free">Disk free</span><span class="sys-value" id="sys-disk-val">—</span></div>
+            <div class="sys-row"><span class="sys-label" data-i18n="sys_python">Python version</span><span class="sys-value" id="sys-python-val">—</span></div>
+          </div>
+        </section>
       </div>
-    </section>
+    </div>
 
   </div>
 </div>
@@ -679,7 +930,13 @@ input.invalid{border-color:var(--red) !important;}
     send: svg('<line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>'),
     smile: svg('<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>'),
     screen: svg('<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/><path d="m10 8 4 2.5-4 2.5z"/>'),
-    screenOff: svg('<line x1="2" y1="2" x2="22" y2="22"/><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>')
+    screenOff: svg('<line x1="2" y1="2" x2="22" y2="22"/><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>'),
+    filter: svg('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
+    settings: svg('<circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>'),
+    refresh: svg('<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'),
+    download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+    plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+    power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>')
   };
   var FLAGS = {
     en: '<svg class="flag" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#ffffff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="4"/><path d="M30,0 L30,40 M0,20 L60,20" stroke="#ffffff" stroke-width="14"/><path d="M30,0 L30,40 M0,20 L60,20" stroke="#c8102e" stroke-width="8"/></svg>',
@@ -715,6 +972,7 @@ input.invalid{border-color:var(--red) !important;}
       title_copy_tunnel: 'Copy tunnel URL', btn_copy: 'Copy', title_logout: 'Logout', btn_logout: 'Logout',
       stat_total: 'Total Bots', stat_online: 'Online', stat_in_voice: 'In Voice', stat_errors: 'Errors',
       bots_title: 'Bots', no_bots: 'No bots yet',
+      tab_control: 'Control', tab_tokens: 'Tokens', tab_log: 'Log', tab_settings: 'Settings',
       controls_title: 'Controls',
       lbl_mode: 'Mode', opt_normal: 'Normal', opt_auto_room: 'Auto-Room',
       lbl_channel_ids: 'Channel IDs', ph_channel_ids: 'e.g. 123456789 987654321',
@@ -731,14 +989,14 @@ input.invalid{border-color:var(--red) !important;}
       lbl_message: 'Message', ph_message: 'Message content...', btn_send: 'Send',
       chat_all_title: 'Chat All', btn_send_all: 'Send to All',
       reaction_title: 'Discord Message Reaction',
-      lbl_message_id: 'Message ID', ph_snowflake: 'e.g. 123456789012345678',
-      lbl_emoji: 'Emoji', ph_emoji: 'Unicode emoji, :name: or name:id',
-      btn_send_reaction: 'Send Reaction', title_choose_emoji: 'Choose emoji',
-      err_channel_id_invalid: 'Channel ID must be 17–20 digits.',
-      err_enter_message_id: 'Message ID must be 17–20 digits.',
-      err_emoji_empty: 'Choose or enter an emoji.',
-      msg_reaction_sent: 'Successfully reacted with {n} bot(s).',
-      msg_reaction_none: 'No bots reacted. Check the IDs and bot permissions.',
+      lbl_message_link: 'Discord message link', ph_snowflake: 'e.g. 123456789012345678',
+      ph_reaction_link: 'https://discord.com/channels/.../.../...',
+      btn_send_reaction: 'React with first emoji in message',
+      err_reaction_link_invalid: 'Paste a valid Discord message link.',
+      err_reaction_no_emoji: 'That message has no emoji to react with.',
+      err_reaction_fetch_failed: 'Could not fetch that message. Check the link and bot permissions.',
+      msg_reaction_sent: 'Reacted with {emoji} by {n} bot(s).',
+      msg_reaction_none: 'No bots reacted. Check the link and bot permissions.',
       log_title: 'Log Console', btn_clear_logs: 'Clear',
       token_title: 'Token Manager', token_count: 'Managing {n} tokens',
       btn_save_tokens: 'Save Tokens', ph_tokens: 'One token per line...',
@@ -770,7 +1028,79 @@ input.invalid{border-color:var(--red) !important;}
       confirm_save_tokens_msg: 'Save tokens to the file? The old content will be backed up to tokens.txt.bak.',
       confirm_rename_all_msg: 'Rename all online bots?',
       btn_confirm: 'Confirm', btn_cancel: 'Cancel',
-      title_clear_logs: 'Clear logs'
+      title_clear_logs: 'Clear logs',
+      settings_title: 'Settings',
+      settings_subtitle: 'Owner, webhook and notifications',
+      settings_group_owner: 'Owner & Webhook',
+      settings_owner: 'Owner ID',
+      settings_owner_hint: 'Numeric Discord user ID (snowflake, 17–20 digits). Powers the <!message> echo command and receiving the new tunnel link by DM.',
+      settings_webhook: 'Discord Webhook URL',
+      settings_webhook_hint: 'Leave the masked value untouched to keep the saved webhook. Delete the content and save to clear it.',
+      settings_webhook_saved: 'Webhook saved',
+      settings_webhook_none: 'No webhook saved',
+      btn_clear_webhook: 'Clear webhook',
+      ph_webhook: 'https://discord.com/api/webhooks/...',
+      settings_group_notify: 'Notifications & automation',
+      settings_notify_dm: 'Notify new link via DM',
+      settings_notify_dm_hint: 'Send the new tunnel link to the Owner by direct message when it changes.',
+      settings_auto_filter: 'Auto-filter bad tokens on START',
+      settings_auto_filter_hint: 'Remove invalid or expired tokens before starting the bots.',
+      btn_save_settings: 'Save Settings',
+      msg_settings_saved: 'Settings saved.',
+      err_settings_save: 'Could not save settings. Please try again.',
+      err_owner_id_invalid: 'Owner ID must be 17–20 digits (or empty).',
+      btn_filter_tokens: 'Filter invalid / expired tokens',
+      filter_running: 'Filtering tokens…',
+      confirm_filter_msg: 'Check all tokens now? Invalid or expired tokens will be removed from the list and moved to dead_tokens.txt. Locked tokens are kept in the list but excluded from launch. Tokens that could not be checked due to network errors will be kept.',
+      msg_filter_done: 'Filter done: {valid} valid, {invalid} invalid removed, {locked} locked kept, {unknown} unknown kept.',
+      health_total: 'Total', health_valid: 'Valid', health_invalid: 'Invalid',
+      health_unknown: 'Unknown', health_unchecked: 'Unchecked', health_locked: 'Locked',
+      health_last_checked: 'Last checked',
+      invalid_tokens_title: 'Invalid tokens ({n})',
+      nonvalid_tokens_title: 'Non-valid tokens ({n})',
+      invalid_tokens_hint: 'Invalid tokens are kept in dead_tokens.txt for review. Locked tokens stay in the token list but are excluded from launch.',
+      token_empty: 'No tokens yet.',
+      token_edit_hint: 'Full tokens — one per line',
+      settings_enable_tunnel: 'Enable tunnel',
+      settings_enable_tunnel_hint: 'Start the Cloudflare tunnel and expose the public dashboard URL.',
+      settings_auto_start: 'Auto-start bots on boot',
+      settings_auto_start_hint: 'Start the bots automatically when the server starts, using the saved settings.',
+      title_restart_tunnel: 'Restart tunnel',
+      btn_restart_tunnel: 'Restart tunnel',
+      msg_tunnel_restarted: 'Tunnel restarted. The new link will be sent via webhook/DM.',
+      err_tunnel_restart_failed: 'Could not restart the tunnel. Please try again.',
+      settings_group_danger: 'Danger zone',
+      lbl_current_password: 'Current password',
+      lbl_new_password: 'New password',
+      ph_current_password: 'Current password',
+      ph_new_password: 'New password',
+      btn_change_password: 'Change password',
+      msg_password_changed: 'Password changed successfully.',
+      err_current_password_wrong: 'Current password is incorrect.',
+      err_password_change_failed: 'Could not change the password. Please try again.',
+      err_enter_current_password: 'Enter the current password.',
+      err_enter_new_password: 'Enter a new password.',
+      settings_restart_hint: 'Restarting the dashboard briefly disconnects bots and the tunnel. This page reconnects automatically.',
+      btn_restart_dashboard: 'Restart dashboard',
+      confirm_restart_msg: 'Restart the dashboard server? Bots and the tunnel will disconnect briefly, and this page will reconnect automatically.',
+      msg_server_restarting: 'Server is restarting…',
+      msg_restart_started: 'Dashboard restart requested. Reconnecting…',
+      err_restart_failed: 'Could not restart the dashboard. Please try again.',
+      sys_title: 'System',
+      sys_uptime: 'Process uptime',
+      sys_load: 'Load / CPU',
+      sys_ram: 'RAM used',
+      sys_disk_free: 'Disk free',
+      sys_python: 'Python version',
+      btn_download_logs: 'Download',
+      title_download_logs: 'Download logs (.txt)',
+      msg_logs_downloaded: 'Log file downloaded.',
+      err_logs_empty: 'No logs to download yet.',
+      token_quickadd_title: 'Quick-add tokens',
+      token_quickadd_hint: 'Paste tokens here (one per line). They are merged into the current list when you add or save.',
+      btn_add_quick_tokens: 'Add to list',
+      msg_tokens_added: 'Added {n} token(s) to the list.',
+      err_quickadd_empty: 'Paste at least one token into the quick-add box.'
     },
     vi: {
       login_sub: 'Đăng nhập để quản lý hệ thống voice',
@@ -788,6 +1118,7 @@ input.invalid{border-color:var(--red) !important;}
       title_copy_tunnel: 'Copy URL tunnel', btn_copy: 'Copy', title_logout: 'Đăng xuất', btn_logout: 'Đăng xuất',
       stat_total: 'Tổng số Bot', stat_online: 'Online', stat_in_voice: 'Trong Voice', stat_errors: 'Lỗi',
       bots_title: 'Bot', no_bots: 'Chưa có bot nào',
+      tab_control: 'Điều khiển', tab_tokens: 'Token', tab_log: 'Nhật ký', tab_settings: 'Cài đặt',
       controls_title: 'Điều khiển',
       lbl_mode: 'Chế độ', opt_normal: 'Normal', opt_auto_room: 'Auto-Room',
       lbl_channel_ids: 'Channel IDs', ph_channel_ids: 'VD: 123456789 987654321',
@@ -804,14 +1135,14 @@ input.invalid{border-color:var(--red) !important;}
       lbl_message: 'Nội dung', ph_message: 'Nội dung tin nhắn...', btn_send: 'Gửi',
       chat_all_title: 'Chat All', btn_send_all: 'Gửi tất cả',
       reaction_title: 'Reaction Tin Nhắn Discord',
-      lbl_message_id: 'ID tin nhắn', ph_snowflake: 'VD: 123456789012345678',
-      lbl_emoji: 'Emoji', ph_emoji: 'Emoji Unicode, :name: hoặc name:id',
-      btn_send_reaction: 'Gửi Reaction', title_choose_emoji: 'Chọn emoji',
-      err_channel_id_invalid: 'ID kênh phải gồm 17–20 chữ số.',
-      err_enter_message_id: 'ID tin nhắn phải gồm 17–20 chữ số.',
-      err_emoji_empty: 'Chọn hoặc nhập emoji.',
-      msg_reaction_sent: 'Đã thả reaction bằng {n} bot.',
-      msg_reaction_none: 'Không có bot nào thả reaction. Kiểm tra ID và quyền của bot.',
+      lbl_message_link: 'Link tin nhắn Discord', ph_snowflake: 'VD: 123456789012345678',
+      ph_reaction_link: 'https://discord.com/channels/.../.../...',
+      btn_send_reaction: 'Thả emoji đầu tiên trong tin nhắn',
+      err_reaction_link_invalid: 'Dán link tin nhắn Discord hợp lệ.',
+      err_reaction_no_emoji: 'Tin nhắn đó không có emoji nào để thả.',
+      err_reaction_fetch_failed: 'Không lấy được tin nhắn đó. Kiểm tra lại link và quyền của bot.',
+      msg_reaction_sent: 'Đã thả {emoji} bằng {n} bot.',
+      msg_reaction_none: 'Không có bot nào thả reaction. Kiểm tra lại link và quyền của bot.',
       log_title: 'Log Console', btn_clear_logs: 'Xóa log',
       token_title: 'Quản lý Token', token_count: 'Đang quản lý {n} tokens',
       btn_save_tokens: 'Lưu Token', ph_tokens: 'Mỗi dòng một token...',
@@ -843,7 +1174,79 @@ input.invalid{border-color:var(--red) !important;}
       confirm_save_tokens_msg: 'Lưu tokens vào file? Nội dung cũ sẽ được sao lưu vào tokens.txt.bak.',
       confirm_rename_all_msg: 'Đổi tên toàn bộ bot đang online?',
       btn_confirm: 'Xác nhận', btn_cancel: 'Hủy',
-      title_clear_logs: 'Xóa log'
+      title_clear_logs: 'Xóa log',
+      settings_title: 'Cài đặt',
+      settings_subtitle: 'Owner, webhook và thông báo',
+      settings_group_owner: 'Owner & Webhook',
+      settings_owner: 'ID Owner',
+      settings_owner_hint: 'ID người dùng Discord dạng số (snowflake, 17–20 chữ số). Dùng cho lệnh echo <!message> và nhận link tunnel mới qua DM.',
+      settings_webhook: 'URL Webhook Discord',
+      settings_webhook_hint: 'Giữ nguyên giá trị đã che để giữ webhook đã lưu. Xóa nội dung rồi lưu để xóa webhook.',
+      settings_webhook_saved: 'Đã lưu webhook',
+      settings_webhook_none: 'Chưa lưu webhook',
+      btn_clear_webhook: 'Xóa webhook',
+      ph_webhook: 'https://discord.com/api/webhooks/...',
+      settings_group_notify: 'Thông báo & tự động hóa',
+      settings_notify_dm: 'Thông báo link mới qua DM',
+      settings_notify_dm_hint: 'Gửi link tunnel mới cho Owner qua tin nhắn trực tiếp khi link thay đổi.',
+      settings_auto_filter: 'Tự động lọc token lỗi khi START',
+      settings_auto_filter_hint: 'Loại bỏ token không hợp lệ hoặc hết hạn trước khi khởi động bot.',
+      btn_save_settings: 'Lưu cài đặt',
+      msg_settings_saved: 'Đã lưu cài đặt.',
+      err_settings_save: 'Không lưu được cài đặt. Vui lòng thử lại.',
+      err_owner_id_invalid: 'ID Owner phải gồm 17–20 chữ số (hoặc để trống).',
+      btn_filter_tokens: 'Lọc token lỗi hết hạn',
+      filter_running: 'Đang lọc token…',
+      confirm_filter_msg: 'Kiểm tra toàn bộ token ngay? Token không hợp lệ hoặc hết hạn sẽ bị loại khỏi danh sách và chuyển vào dead_tokens.txt. Token bị khóa được giữ trong danh sách nhưng không dùng để khởi động. Token không kiểm tra được do lỗi mạng sẽ được giữ lại.',
+      msg_filter_done: 'Đã lọc xong: {valid} hợp lệ, {invalid} lỗi đã loại, {locked} bị khóa được giữ lại, {unknown} không rõ được giữ lại.',
+      health_total: 'Tổng', health_valid: 'Hợp lệ', health_invalid: 'Không hợp lệ',
+      health_unknown: 'Chưa rõ', health_unchecked: 'Chưa kiểm tra', health_locked: 'Bị khóa',
+      health_last_checked: 'Kiểm tra cuối',
+      invalid_tokens_title: 'Token không hợp lệ ({n})',
+      nonvalid_tokens_title: 'Token lỗi / bị khóa ({n})',
+      invalid_tokens_hint: 'Token không hợp lệ được giữ trong dead_tokens.txt để xem lại. Token bị khóa vẫn nằm trong danh sách nhưng không dùng để khởi động.',
+      token_empty: 'Chưa có token nào.',
+      token_edit_hint: 'Token đầy đủ — mỗi dòng một token',
+      settings_enable_tunnel: 'Bật tunnel',
+      settings_enable_tunnel_hint: 'Khởi động tunnel Cloudflare và mở URL dashboard công khai.',
+      settings_auto_start: 'Tự động khởi động bot',
+      settings_auto_start_hint: 'Tự động chạy bot khi server khởi động, dùng cấu hình đã lưu.',
+      title_restart_tunnel: 'Khởi động lại tunnel',
+      btn_restart_tunnel: 'Khởi động lại tunnel',
+      msg_tunnel_restarted: 'Đã khởi động lại tunnel. Link mới sẽ được gửi qua webhook/DM.',
+      err_tunnel_restart_failed: 'Không khởi động lại được tunnel. Vui lòng thử lại.',
+      settings_group_danger: 'Vùng nguy hiểm',
+      lbl_current_password: 'Mật khẩu hiện tại',
+      lbl_new_password: 'Mật khẩu mới',
+      ph_current_password: 'Mật khẩu hiện tại',
+      ph_new_password: 'Mật khẩu mới',
+      btn_change_password: 'Đổi mật khẩu',
+      msg_password_changed: 'Đã đổi mật khẩu thành công.',
+      err_current_password_wrong: 'Mật khẩu hiện tại không đúng.',
+      err_password_change_failed: 'Không đổi được mật khẩu. Vui lòng thử lại.',
+      err_enter_current_password: 'Nhập mật khẩu hiện tại.',
+      err_enter_new_password: 'Nhập mật khẩu mới.',
+      settings_restart_hint: 'Khởi động lại dashboard sẽ ngắt bot và tunnel trong giây lát. Trang này sẽ tự kết nối lại.',
+      btn_restart_dashboard: 'Khởi động lại dashboard',
+      confirm_restart_msg: 'Khởi động lại dashboard server? Bot và tunnel sẽ bị ngắt trong giây lát, trang này sẽ tự kết nối lại.',
+      msg_server_restarting: 'Server đang khởi động lại…',
+      msg_restart_started: 'Đã yêu cầu khởi động lại dashboard. Đang kết nối lại…',
+      err_restart_failed: 'Không khởi động lại được dashboard. Vui lòng thử lại.',
+      sys_title: 'Hệ thống',
+      sys_uptime: 'Uptime tiến trình',
+      sys_load: 'Load / CPU',
+      sys_ram: 'RAM đã dùng',
+      sys_disk_free: 'Ổ đĩa trống',
+      sys_python: 'Phiên bản Python',
+      btn_download_logs: 'Tải log',
+      title_download_logs: 'Tải log (.txt)',
+      msg_logs_downloaded: 'Đã tải file log.',
+      err_logs_empty: 'Chưa có log nào để tải.',
+      token_quickadd_title: 'Thêm token nhanh',
+      token_quickadd_hint: 'Dán token vào đây (mỗi dòng một token). Token sẽ được gộp vào danh sách hiện tại khi bấm Thêm hoặc Lưu.',
+      btn_add_quick_tokens: 'Thêm vào danh sách',
+      msg_tokens_added: 'Đã thêm {n} token vào danh sách.',
+      err_quickadd_empty: 'Dán ít nhất một token vào ô thêm token nhanh.'
     }
   };
   var lang = localStorage.getItem('mgl_lang') === 'vi' ? 'vi' : 'en';
@@ -879,6 +1282,25 @@ input.invalid{border-color:var(--red) !important;}
   var logConsole = $('log-console'), clearLogsBtn = $('clear-logs');
   var tokenHead = $('token-head'), tokenBody = $('token-body'), tokenTextarea = $('token-textarea');
   var saveTokensBtn = $('save-tokens'), tokenCount = $('token-count');
+  var tokensHealthBar = $('tokens-health-bar'), tokensHealthShort = $('tokens-health-short');
+  var tokenRowsEl = $('token-rows');
+  var deadGroup = $('dead-group'), deadHead = $('dead-head'), deadBody = $('dead-body');
+  var deadTitle = $('dead-title'), deadRowsEl = $('dead-rows');
+  var filterTokensBtn = $('filter-tokens'), filterSpinner = $('filter-spinner'), filterLabel = $('filter-label');
+  var settingsOwnerInput = $('settings-owner'), settingsWebhookInput = $('settings-webhook');
+  var webhookClearBtn = $('settings-webhook-clear'), webhookStatusEl = $('settings-webhook-status');
+  var notifyDmToggle = $('settings-notify-dm'), autoFilterToggle = $('settings-auto-filter');
+  var saveSettingsBtn = $('save-settings'), settingsSpinner = $('settings-spinner');
+  var enableTunnelToggle = $('settings-enable-tunnel'), autoStartToggle = $('settings-auto-start');
+  var currentPwInput = $('settings-current-password'), newPwInput = $('settings-new-password');
+  var changePwBtn = $('change-password'), pwSpinner = $('password-spinner');
+  var restartDashboardBtn = $('restart-dashboard'), restartBanner = $('restart-banner');
+  var restartTunnelBtn = $('restart-tunnel'), tunnelRestartSpinner = $('tunnel-restart-spinner');
+  var tunnelRestartIcon = $('tunnel-restart-icon');
+  var downloadLogsBtn = $('download-logs');
+  var quickAddTextarea = $('token-quickadd'), addQuickBtn = $('add-quick-tokens');
+  var sysUptimeVal = $('sys-uptime-val'), sysLoadVal = $('sys-load-val'), sysRamVal = $('sys-ram-val');
+  var sysDiskVal = $('sys-disk-val'), sysPythonVal = $('sys-python-val');
   var toastContainer = $('toast-container');
   var confirmModal = $('confirm-modal'), confirmTitle = $('confirm-title'), confirmMessage = $('confirm-message');
   var confirmOk = $('confirm-ok'), confirmCancel = $('confirm-cancel');
@@ -887,9 +1309,7 @@ input.invalid{border-color:var(--red) !important;}
   var chatCancel = $('chat-cancel'), chatSend = $('chat-send');
   var chatAllChannel = $('chatall-channel'), chatAllMessage = $('chatall-message');
   var chatAllDelay = $('chatall-delay'), chatAllSend = $('chatall-send');
-  var reactionChannel = $('reaction-channel'), reactionMessage = $('reaction-message');
-  var reactionEmoji = $('reaction-emoji-input'), reactionPreview = $('reaction-preview');
-  var reactionPicker = $('reaction-picker'), reactionToggle = $('reaction-emoji-toggle');
+  var reactionLink = $('reaction-link');
   var reactionSend = $('reaction-send'), reactionSpinner = $('reaction-spinner');
 
   var TOKEN_KEY = 'mgl_dashboard_token';
@@ -899,6 +1319,16 @@ input.invalid{border-color:var(--red) !important;}
   var baseUptime = 0, baseUptimeStamp = Date.now();
   var lastSummary = null, lastTokenCount = 0, loginErrorKey = '';
   var moveBotId = '', chatBotId = '';
+  var lastHealth = null;
+  var lastTokenItems = [];
+  var tokenStatusByMasked = {};
+  var DEAD_TOKENS_KEY = 'mgl_dead_tokens';
+  var LOCKED_TOKENS_KEY = 'mgl_locked_tokens';
+  var deadTokens = loadDeadTokens();
+  var lockedTokens = loadLockedTokens();
+  var settingsMasked = '', webhookSet = false;
+  var lastSystemStatus = null;
+  var restarting = false, restartBannerTimer = null;
 
   /* ---------- Toast ---------- */
   function toast(message, type){
@@ -942,7 +1372,6 @@ input.invalid{border-color:var(--red) !important;}
     closeConfirm(false);
     closeModal(moveModal);
     closeModal(chatModal);
-    toggleEmojiPicker(false);
   });
 
   /* ---------- i18n apply ---------- */
@@ -974,6 +1403,10 @@ input.invalid{border-color:var(--red) !important;}
     if (loginErrorKey) { loginError.textContent = t(loginErrorKey); }
     setTokenCount(lastTokenCount);
     if (lastSummary) { renderSummary(lastSummary); }
+    if (lastHealth) { renderTokensHealth(lastHealth); }
+    renderTokenRows();
+    renderNonValidGroup();
+    renderWebhookStatus();
   }
   document.addEventListener('click', function(event){
     var btn = event.target.closest('.lang-btn');
@@ -1061,6 +1494,7 @@ input.invalid{border-color:var(--red) !important;}
     token = '';
     localStorage.removeItem(TOKEN_KEY);
     authFailed = true;
+    hideRestartBanner();
     if (ws) { try { ws.close(); } catch (err) {} ws = null; }
     if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
     passwordInput.value = '';
@@ -1080,6 +1514,8 @@ input.invalid{border-color:var(--red) !important;}
   function showDashboard(){
     loginScreen.classList.add('hidden');
     dashboard.classList.remove('hidden');
+    loadSettings();
+    if (typeof tabPanels !== 'undefined' && tabPanels.tokens && !tabPanels.tokens.hidden) { loadTokens(); }
   }
   function isTokenExpired(jwt){
     try {
@@ -1099,6 +1535,7 @@ input.invalid{border-color:var(--red) !important;}
     ws = new WebSocket(proto + location.host + '/ws');
     ws.onopen = function(){
       try { ws.send(JSON.stringify({type: 'auth', token: token})); } catch (err) {}
+      if (restarting) { hideRestartBanner(); }
     };
     ws.onmessage = function(event){
       var msg;
@@ -1113,7 +1550,10 @@ input.invalid{border-color:var(--red) !important;}
     };
   }
   function handleMessage(msg){
-    if (msg.type === 'state_update') { renderSummary(msg.data || {}); }
+    if (msg.type === 'state_update') {
+      renderSummary(msg.data || {});
+      if (restarting) { hideRestartBanner(); }
+    }
     else if (msg.type === 'logs_history') { renderLogs(msg.data || []); }
     else if (msg.type === 'log') { appendLog(msg.data || {}); }
     else if (msg.type === 'tunnel_status') { renderTunnel(msg.data || {}); }
@@ -1134,10 +1574,31 @@ input.invalid{border-color:var(--red) !important;}
     var s = String(seconds % 60).padStart(2, '0');
     return h + ':' + m + ':' + s;
   }
+  function normalizeTokenStatus(value){
+    var s = String(value === null || value === undefined ? '' : value).toLowerCase();
+    if (s === 'valid' || s === 'ok' || s === 'alive' || s === 'healthy') { return 'valid'; }
+    if (s === 'invalid' || s === 'dead' || s === 'expired' || s === 'error_invalid') { return 'invalid'; }
+    if (s === 'locked' || s === 'lock' || s === 'forbidden' || s === '403') { return 'locked'; }
+    if (s === 'unknown' || s === 'unchecked' || s === 'unverified' || s === '') {
+      return s === 'unknown' ? 'unknown' : 'unchecked';
+    }
+    if (s.indexOf('invalid') !== -1 || s.indexOf('dead') !== -1 || s.indexOf('expired') !== -1) { return 'invalid'; }
+    if (s.indexOf('lock') !== -1) { return 'locked'; }
+    if (s.indexOf('valid') !== -1) { return 'valid'; }
+    return 'unknown';
+  }
+  function isDeadBot(bot){
+    var s = String(bot.token_status || bot.tokenStatus || bot.health_status || bot.health || '').toLowerCase();
+    if (s === 'invalid' || s === 'dead' || s === 'expired' || s === 'locked') { return true; }
+    if (bot.token_valid === false || bot.valid === false) { return true; }
+    return false;
+  }
   function renderSummary(summary){
     lastSummary = summary;
-    var bots = summary.bots || [];
+    var allBots = summary.bots || [];
+    var bots = allBots.filter(function(bot){ return !isDeadBot(bot); });
     var errors = bots.filter(function(bot){ return !!bot.error; }).length;
+    if (summary.tokens_health) { renderTokensHealth(summary.tokens_health); }
 
     statTotal.textContent = summary.total_bots || 0;
     statTokens.textContent = summary.total_tokens || 0;
@@ -1229,7 +1690,46 @@ input.invalid{border-color:var(--red) !important;}
   function refreshStatus(){
     if (!token) { return; }
     api('/api/status', 'GET').then(function(data){
-      if (data) { renderTunnel(data); }
+      if (data) {
+        renderTunnel(data);
+        if (data.tokens_health) { renderTokensHealth(data.tokens_health); }
+      }
+    });
+    refreshSystemStatus();
+  }
+  function fmtNum(value, digits){
+    var n = Number(value);
+    return isNaN(n) ? null : n.toFixed(digits);
+  }
+  function renderSystemStatus(status){
+    var s = status || {};
+    lastSystemStatus = s;
+    sysUptimeVal.textContent = (typeof s.process_uptime_s === 'number' && !isNaN(s.process_uptime_s))
+      ? fmtUptime(s.process_uptime_s) : '—';
+    var loadText = '—';
+    if (Array.isArray(s.load_avg) && s.load_avg.length) {
+      var parts = s.load_avg.map(function(v){ var f = fmtNum(v, 2); return f === null ? '—' : f; });
+      loadText = parts.join(' / ');
+    }
+    if (typeof s.cpu_count === 'number' && s.cpu_count) {
+      loadText += (loadText === '—' ? '' : ' · ') + s.cpu_count + ' CPU';
+    }
+    sysLoadVal.textContent = loadText;
+    var ram = fmtNum(s.mem_used_percent, 0);
+    sysRamVal.textContent = ram === null ? '—' : ram + '%';
+    if (typeof s.disk_free_mb === 'number' && !isNaN(s.disk_free_mb)) {
+      sysDiskVal.textContent = s.disk_free_mb >= 1024
+        ? (s.disk_free_mb / 1024).toFixed(1) + ' GB'
+        : Math.round(s.disk_free_mb) + ' MB';
+    } else {
+      sysDiskVal.textContent = '—';
+    }
+    sysPythonVal.textContent = s.python_version ? String(s.python_version) : '—';
+  }
+  function refreshSystemStatus(){
+    if (!token) { return; }
+    api('/api/system/status', 'GET').then(function(data){
+      if (data) { renderSystemStatus(data.system_status || data.system || data); }
     });
   }
   function appendLog(entry){
@@ -1329,6 +1829,25 @@ input.invalid{border-color:var(--red) !important;}
       toast(t('msg_logs_cleared'), 'info');
     });
   });
+  downloadLogsBtn.addEventListener('click', function(){
+    var lines = Array.prototype.map.call(logConsole.children, function(el){ return el.textContent; });
+    if (!lines.length) {
+      var text = (logConsole.textContent || '').trim();
+      if (!text) { toast(t('err_logs_empty'), 'error'); return; }
+      lines = text.split('\n');
+    }
+    var stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    var blob = new Blob([lines.join('\n') + '\n'], {type: 'text/plain;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'kwishtt-logs-' + stamp + '.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    toast(t('msg_logs_downloaded'), 'success');
+  });
   copyBtn.addEventListener('click', function(){
     var url = copyBtn.getAttribute('data-url') || '';
     if (!url) { return; }
@@ -1348,8 +1867,193 @@ input.invalid{border-color:var(--red) !important;}
     catch (err) { toast(t('msg_copy_failed'), 'error'); }
     document.body.removeChild(area);
   }
+  restartTunnelBtn.addEventListener('click', function(){
+    restartTunnelBtn.disabled = true;
+    tunnelRestartSpinner.classList.remove('hidden');
+    tunnelRestartIcon.classList.add('hidden');
+    apiWithStatus('/api/tunnel/restart', 'POST', {}).then(function(result){
+      restartTunnelBtn.disabled = false;
+      tunnelRestartSpinner.classList.add('hidden');
+      tunnelRestartIcon.classList.remove('hidden');
+      var data = result.data;
+      if (result.status === 401) { return; }
+      if (result.status === 200 && data && data.success !== false) {
+        if (data.public_url) { renderTunnel({public_url: data.public_url}); }
+        else { refreshStatus(); }
+        toast(t('msg_tunnel_restarted'), 'success');
+        return;
+      }
+      toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_tunnel_restart_failed'), 'error');
+    });
+  });
+
+  /* ---------- Token health ---------- */
+  function healthChip(cls, labelKey, n){
+    return '<span class="health-chip ' + cls + '"><span class="health-dot"></span>'
+      + '<span>' + esc(t(labelKey)) + '</span><b>' + esc(n) + '</b></span>';
+  }
+  function formatCheckedAt(value){
+    if (!value) { return ''; }
+    var d = new Date(value);
+    if (isNaN(d.getTime())) { return String(value); }
+    try { return d.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US'); }
+    catch (err) { return String(value); }
+  }
+  function renderTokensHealth(health){
+    if (!health || typeof health !== 'object') {
+      tokensHealthBar.innerHTML = '';
+      tokensHealthShort.innerHTML = '';
+      tokensHealthShort.classList.add('hidden');
+      return;
+    }
+    lastHealth = health;
+    var total = health.total || 0;
+    var valid = health.valid || 0;
+    var invalid = health.invalid || 0;
+    var unknown = health.unknown || 0;
+    var unchecked = health.unchecked || 0;
+    var locked = health.locked || 0;
+    var html = healthChip('', 'health_total', total)
+      + healthChip('valid', 'health_valid', valid)
+      + healthChip('invalid', 'health_invalid', invalid)
+      + (typeof health.locked === 'number' ? healthChip('locked', 'health_locked', locked) : '')
+      + healthChip('unknown', 'health_unknown', unknown)
+      + healthChip('', 'health_unchecked', unchecked);
+    if (health.last_checked_at) {
+      html += '<span class="health-checked">' + esc(t('health_last_checked')) + ': ' + esc(formatCheckedAt(health.last_checked_at)) + '</span>';
+    }
+    tokensHealthBar.innerHTML = html;
+    tokensHealthShort.innerHTML = ' · <span class="h-valid">' + esc(valid) + ' ' + esc(t('health_valid')) + '</span>'
+      + ' · <span class="h-invalid">' + esc(invalid) + ' ' + esc(t('health_invalid')) + '</span>'
+      + (locked ? ' · <span class="h-locked">' + esc(locked) + ' ' + esc(t('health_locked')) + '</span>' : '')
+      + (unknown ? ' · <span class="h-unknown">' + esc(unknown) + ' ' + esc(t('health_unknown')) + '</span>' : '');
+    tokensHealthShort.classList.remove('hidden');
+  }
 
   /* ---------- Token manager ---------- */
+  function loadDeadTokens(){
+    try {
+      var raw = localStorage.getItem(DEAD_TOKENS_KEY);
+      if (!raw) { return []; }
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) { return []; }
+      return parsed.filter(function(item){ return item && item.masked; })
+        .map(function(item){ return {masked: String(item.masked), status: 'invalid'}; });
+    } catch (err) { return []; }
+  }
+  function persistDeadTokens(){
+    try { localStorage.setItem(DEAD_TOKENS_KEY, JSON.stringify(deadTokens.slice(0, 500))); }
+    catch (err) {}
+  }
+  function addDeadToken(masked){
+    if (!masked) { return; }
+    var exists = deadTokens.some(function(item){ return item.masked === masked; });
+    if (!exists) { deadTokens.push({masked: String(masked), status: 'invalid'}); }
+  }
+  function loadLockedTokens(){
+    try {
+      var raw = localStorage.getItem(LOCKED_TOKENS_KEY);
+      if (!raw) { return []; }
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) { return []; }
+      return parsed.filter(function(item){ return item && item.masked; })
+        .map(function(item){ return {masked: String(item.masked), status: 'locked'}; });
+    } catch (err) { return []; }
+  }
+  function persistLockedTokens(){
+    try { localStorage.setItem(LOCKED_TOKENS_KEY, JSON.stringify(lockedTokens.slice(0, 500))); }
+    catch (err) {}
+  }
+  function addLockedToken(masked){
+    if (!masked) { return; }
+    var exists = lockedTokens.some(function(item){ return item.masked === masked; });
+    if (!exists) { lockedTokens.push({masked: String(masked), status: 'locked'}); }
+  }
+  function removeLockedToken(masked){
+    if (!masked) { return; }
+    lockedTokens = lockedTokens.filter(function(item){ return item.masked !== masked; });
+  }
+  function maskToken(full){
+    var value = String(full || '');
+    if (value.length <= 8) { return '••••'; }
+    return value.slice(0, 4) + '••••' + value.slice(-4);
+  }
+  function tokenStatusBadge(status){
+    var s = normalizeTokenStatus(status);
+    var labelKey = s === 'valid' ? 'health_valid' : (s === 'invalid' ? 'health_invalid' : (s === 'locked' ? 'health_locked' : (s === 'unknown' ? 'health_unknown' : 'health_unchecked')));
+    return '<span class="badge token-badge-' + s + '">' + esc(t(labelKey)) + '</span>';
+  }
+  function renderTokenRows(){
+    if (!tokenRowsEl) { return; }
+    if (!lastTokenItems.length) {
+      tokenRowsEl.innerHTML = '<div class="token-empty">' + esc(t('token_empty')) + '</div>';
+      return;
+    }
+    tokenRowsEl.innerHTML = lastTokenItems.map(function(item, i){
+      var status = item.status ? normalizeTokenStatus(item.status) : (tokenStatusByMasked[item.masked] || 'unchecked');
+      return '<div class="token-row"><span class="token-index">#' + esc(i + 1) + '</span>'
+        + '<span class="token-masked mono">' + esc(item.masked) + '</span>'
+        + tokenStatusBadge(status) + '</div>';
+    }).join('');
+  }
+  function renderNonValidGroup(){
+    if (!deadGroup) { return; }
+    var nonValid = deadTokens.concat(lockedTokens);
+    deadTitle.textContent = t('nonvalid_tokens_title').replace('{n}', nonValid.length);
+    if (!nonValid.length) {
+      deadGroup.classList.add('hidden');
+      deadRowsEl.innerHTML = '';
+      return;
+    }
+    deadGroup.classList.remove('hidden');
+    deadRowsEl.innerHTML = nonValid.map(function(item, i){
+      var status = item.status === 'locked' ? 'locked' : 'invalid';
+      return '<div class="token-row"><span class="token-index">#' + esc(i + 1) + '</span>'
+        + '<span class="token-masked mono">' + esc(item.masked) + '</span>'
+        + tokenStatusBadge(status) + '</div>';
+    }).join('');
+  }
+  deadHead.addEventListener('click', function(){
+    var opening = deadBody.classList.contains('hidden');
+    deadBody.classList.toggle('hidden', !opening);
+    deadHead.classList.toggle('open', opening);
+    deadHead.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  });
+  /* Server-sourced token lists first; localStorage is only a fallback
+     (see syncTokenGroupsFromServer in loadTokens). */
+  function maskedFromList(list){
+    if (!Array.isArray(list)) { return null; }
+    var seen = {}, out = [];
+    list.forEach(function(item){
+      var masked = typeof item === 'string' ? item : (item && item.masked);
+      if (masked && !seen[masked]) { seen[masked] = true; out.push(String(masked)); }
+    });
+    return out;
+  }
+  function serverTokenList(data, keys, healthKeys){
+    if (!data || typeof data !== 'object') { return null; }
+    for (var i = 0; i < keys.length; i++) {
+      if (Array.isArray(data[keys[i]])) { return data[keys[i]]; }
+    }
+    if (data.tokens_health && typeof data.tokens_health === 'object') {
+      for (var j = 0; j < healthKeys.length; j++) {
+        if (Array.isArray(data.tokens_health[healthKeys[j]])) { return data.tokens_health[healthKeys[j]]; }
+      }
+    }
+    return null;
+  }
+  function mergeDeadFrom(data){
+    var deadList = maskedFromList(serverTokenList(data, ['dead_tokens', 'invalid_tokens'], ['dead_tokens', 'invalid_tokens']));
+    if (deadList) {
+      deadList.forEach(function(masked){ addDeadToken(masked); });
+      persistDeadTokens();
+    }
+    var lockedList = maskedFromList(serverTokenList(data, ['locked_tokens'], ['locked_tokens']));
+    if (lockedList) {
+      lockedList.forEach(function(masked){ addLockedToken(masked); });
+      persistLockedTokens();
+    }
+  }
   tokenHead.addEventListener('click', function(){
     var opening = tokenBody.classList.contains('hidden');
     tokenBody.classList.toggle('hidden');
@@ -1360,75 +2064,390 @@ input.invalid{border-color:var(--red) !important;}
   function loadTokens(){
     api('/api/tokens', 'GET').then(function(data){
       if (!data) { return; }
-      tokenTextarea.value = (data.tokens || []).map(function(item){ return item.full; }).join('\n');
-      setTokenCount(data.count);
+      mergeDeadFrom(data);
+      var sawAnyStatus = false;
+      var items = (data.tokens || []).map(function(item){
+        if (typeof item === 'string') { return {full: item, masked: maskToken(item)}; }
+        var entry = item || {};
+        var masked = entry.masked || maskToken(entry.full || '');
+        var status = entry.status || entry.health || entry.token_status || null;
+        if (masked && status) {
+          sawAnyStatus = true;
+          tokenStatusByMasked[masked] = normalizeTokenStatus(status);
+        }
+        return {index: entry.index, full: entry.full || '', masked: masked, status: status};
+      });
+      lastTokenItems = items;
+      var activeMasked = {};
+      var itemStatusByMasked = {};
+      items.forEach(function(item){
+        if (!item.masked) { return; }
+        activeMasked[item.masked] = true;
+        if (item.status) { itemStatusByMasked[item.masked] = normalizeTokenStatus(item.status); }
+      });
+      /* Server first: an explicit dead/invalid list from GET /api/tokens is
+         authoritative (even when empty); otherwise invalid-status items are
+         merged in and local dead entries are pruned only when the server now
+         reports that token with a non-invalid status. The localStorage cache
+         remains only as a fallback when the server sends no dead-token info,
+         so the group still renders on a fresh browser/device. */
+      var explicitDead = maskedFromList(serverTokenList(data, ['dead_tokens', 'invalid_tokens'], ['dead_tokens', 'invalid_tokens']));
+      if (explicitDead !== null) {
+        deadTokens = explicitDead.map(function(masked){ return {masked: masked, status: 'invalid'}; });
+      } else {
+        items.forEach(function(item){
+          if (item.status && normalizeTokenStatus(item.status) === 'invalid' && item.masked) {
+            addDeadToken(item.masked);
+          }
+        });
+        deadTokens = deadTokens.filter(function(item){
+          if (!activeMasked[item.masked]) { return true; }
+          return itemStatusByMasked[item.masked] === 'invalid';
+        });
+      }
+      persistDeadTokens();
+      var lockedFromItems = [];
+      items.forEach(function(item){
+        if (item.status && normalizeTokenStatus(item.status) === 'locked' && item.masked) {
+          var seenLocked = lockedFromItems.some(function(entry){ return entry.masked === item.masked; });
+          if (!seenLocked) { lockedFromItems.push({masked: item.masked, status: 'locked'}); }
+        }
+      });
+      var explicitLocked = maskedFromList(serverTokenList(data, ['locked_tokens'], ['locked_tokens']));
+      if (explicitLocked !== null) {
+        lockedTokens = explicitLocked.map(function(masked){ return {masked: masked, status: 'locked'}; });
+      } else if (lockedFromItems.length || sawAnyStatus) {
+        lockedTokens = lockedFromItems;
+      } else {
+        lockedTokens = lockedTokens.filter(function(item){ return !!activeMasked[item.masked]; });
+      }
+      persistLockedTokens();
+      if (items.some(function(item){ return item.full; })) {
+        tokenTextarea.value = items.map(function(item){ return item.full; }).filter(Boolean).join('\n');
+      }
+      setTokenCount(typeof data.count === 'number' ? data.count : items.length);
+      if (data.tokens_health) { renderTokensHealth(data.tokens_health); }
+      renderTokenRows();
+      renderNonValidGroup();
     });
   }
+  function tokenLinesFrom(text){
+    return String(text || '').split('\n').map(function(item){ return item.trim(); }).filter(Boolean);
+  }
+  function appendTokenLines(existing, additions){
+    var seen = {};
+    existing.forEach(function(item){ seen[item] = true; });
+    var merged = existing.slice();
+    additions.forEach(function(item){
+      if (!seen[item]) { seen[item] = true; merged.push(item); }
+    });
+    return merged;
+  }
+  addQuickBtn.addEventListener('click', function(){
+    var additions = tokenLinesFrom(quickAddTextarea.value);
+    if (!additions.length) { toast(t('err_quickadd_empty'), 'error'); quickAddTextarea.focus(); return; }
+    var existing = tokenLinesFrom(tokenTextarea.value);
+    var merged = appendTokenLines(existing, additions);
+    var added = merged.length - existing.length;
+    tokenTextarea.value = merged.join('\n');
+    quickAddTextarea.value = '';
+    toast(t('msg_tokens_added').replace('{n}', added), 'success');
+  });
   saveTokensBtn.addEventListener('click', function(){
-    var lines = tokenTextarea.value.split('\n').map(function(item){ return item.trim(); }).filter(Boolean);
+    var lines = appendTokenLines(tokenLinesFrom(tokenTextarea.value), tokenLinesFrom(quickAddTextarea.value));
     askConfirm('confirm_save_tokens_msg').then(function(ok){
       if (!ok) { return; }
       api('/api/tokens', 'PUT', {tokens: lines}).then(function(data){
         if (!data) { toast(t('err_request_failed'), 'error'); return; }
+        quickAddTextarea.value = '';
         setTokenCount(data.count);
         toast(t('msg_tokens_saved').replace('{n}', data.count), 'success');
+        loadTokens();
+      });
+    });
+  });
+  filterTokensBtn.addEventListener('click', function(){
+    askConfirm('confirm_filter_msg').then(function(ok){
+      if (!ok) { return; }
+      filterTokensBtn.disabled = true;
+      filterSpinner.classList.remove('hidden');
+      filterLabel.textContent = t('filter_running');
+      apiWithStatus('/api/tokens/filter', 'POST', {}).then(function(result){
+        filterTokensBtn.disabled = false;
+        filterSpinner.classList.add('hidden');
+        filterLabel.textContent = t('btn_filter_tokens');
+        var data = result.data;
+        if (result.status === 401) { return; }
+        if (result.status === 400) {
+          toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_request_failed'), 'error');
+          return;
+        }
+        if (result.status !== 200 || !data || data.success === false) {
+          toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_request_failed'), 'error');
+          return;
+        }
+        var details = Array.isArray(data.details) ? data.details : [];
+        details.forEach(function(detail){
+          if (!detail || !detail.masked) { return; }
+          var status = normalizeTokenStatus(detail.status);
+          if (status === 'invalid') {
+            delete tokenStatusByMasked[detail.masked];
+            addDeadToken(detail.masked);
+            removeLockedToken(detail.masked);
+          } else if (status === 'locked') {
+            tokenStatusByMasked[detail.masked] = 'locked';
+            addLockedToken(detail.masked);
+          } else {
+            tokenStatusByMasked[detail.masked] = status;
+            removeLockedToken(detail.masked);
+          }
+        });
+        persistDeadTokens();
+        persistLockedTokens();
+        var valid = data.valid || 0;
+        var invalid = data.invalid || 0;
+        var unknown = data.unknown || 0;
+        var lockedCount = typeof data.locked === 'number' ? data.locked
+          : details.filter(function(detail){ return detail && normalizeTokenStatus(detail.status) === 'locked'; }).length;
+        var removed = typeof data.removed === 'number' ? data.removed : invalid;
+        renderTokensHealth({
+          total: valid + lockedCount + unknown,
+          valid: valid,
+          invalid: invalid,
+          locked: lockedCount,
+          unknown: unknown,
+          unchecked: 0,
+          last_checked_at: new Date().toISOString()
+        });
+        toast(t('msg_filter_done')
+          .replace('{valid}', valid)
+          .replace('{invalid}', removed)
+          .replace('{locked}', lockedCount)
+          .replace('{unknown}', unknown), 'success');
+        loadTokens();
+        refreshStatus();
+      });
+    });
+  });
+
+  /* ---------- Settings ---------- */
+  function renderWebhookStatus(){
+    if (!webhookStatusEl) { return; }
+    webhookStatusEl.textContent = webhookSet ? t('settings_webhook_saved') : t('settings_webhook_none');
+    webhookStatusEl.className = 'badge ' + (webhookSet ? 'token-badge-valid' : 'badge-connecting');
+    if (webhookClearBtn) { webhookClearBtn.classList.toggle('hidden', !webhookSet); }
+  }
+  function applySettings(settings){
+    if (!settings || typeof settings !== 'object') { return; }
+    settingsOwnerInput.value = settings.owner_id || '';
+    settingsMasked = settings.webhook_url_masked || '';
+    webhookSet = !!settings.webhook_set;
+    settingsWebhookInput.value = settingsMasked;
+    notifyDmToggle.checked = !!settings.notify_dm;
+    autoFilterToggle.checked = !!settings.auto_filter_tokens;
+    enableTunnelToggle.checked = !!settings.enable_tunnel;
+    autoStartToggle.checked = !!settings.auto_start_bots;
+    renderWebhookStatus();
+  }
+  function loadSettings(){
+    if (!token) { return; }
+    api('/api/settings', 'GET').then(function(data){
+      if (!data) { return; }
+      applySettings(data.settings || data);
+    });
+  }
+  settingsOwnerInput.addEventListener('input', function(){
+    settingsOwnerInput.classList.remove('invalid');
+  });
+  webhookClearBtn.addEventListener('click', function(){
+    settingsWebhookInput.value = '';
+    settingsWebhookInput.focus();
+  });
+  saveSettingsBtn.addEventListener('click', function(){
+    var owner = settingsOwnerInput.value.trim();
+    if (owner && !/^\d{17,20}$/.test(owner)) {
+      settingsOwnerInput.classList.add('invalid');
+      settingsOwnerInput.focus();
+      toast(t('err_owner_id_invalid'), 'error');
+      return;
+    }
+    var webhookValue = settingsWebhookInput.value.trim();
+    var payload = {
+      owner_id: owner,
+      notify_dm: notifyDmToggle.checked,
+      auto_filter_tokens: autoFilterToggle.checked,
+      enable_tunnel: enableTunnelToggle.checked,
+      auto_start_bots: autoStartToggle.checked
+    };
+    if (webhookValue !== settingsMasked) { payload.webhook_url = webhookValue; }
+    saveSettingsBtn.disabled = true;
+    settingsSpinner.classList.remove('hidden');
+    apiWithStatus('/api/settings', 'PUT', payload).then(function(result){
+      saveSettingsBtn.disabled = false;
+      settingsSpinner.classList.add('hidden');
+      var data = result.data;
+      if (result.status === 401) { return; }
+      if (result.status === 200 && data && data.success !== false) {
+        if (data.settings) {
+          applySettings(data.settings);
+        } else {
+          if (payload.webhook_url !== undefined) {
+            settingsMasked = payload.webhook_url;
+            webhookSet = !!payload.webhook_url;
+            settingsWebhookInput.value = settingsMasked;
+          }
+          renderWebhookStatus();
+        }
+        toast(t('msg_settings_saved'), 'success');
+        return;
+      }
+      toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_settings_save'), 'error');
+    });
+  });
+  [currentPwInput, newPwInput].forEach(function(input){
+    input.addEventListener('input', function(){ input.classList.remove('invalid'); });
+  });
+  changePwBtn.addEventListener('click', function(){
+    var current = currentPwInput.value;
+    var next = newPwInput.value;
+    if (!current) {
+      currentPwInput.classList.add('invalid'); currentPwInput.focus();
+      toast(t('err_enter_current_password'), 'error'); return;
+    }
+    if (!next) {
+      newPwInput.classList.add('invalid'); newPwInput.focus();
+      toast(t('err_enter_new_password'), 'error'); return;
+    }
+    changePwBtn.disabled = true;
+    pwSpinner.classList.remove('hidden');
+    var headers = {'Content-Type': 'application/json'};
+    if (token) { headers['Authorization'] = 'Bearer ' + token; }
+    fetch('/api/settings/password', {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({current_password: current, new_password: next})
+    }).then(function(res){
+      return res.json().catch(function(){ return null; }).then(function(data){
+        return {status: res.status, data: data};
+      });
+    }).then(function(result){
+      changePwBtn.disabled = false;
+      pwSpinner.classList.add('hidden');
+      var data = result.data;
+      if (result.status === 200 && data && data.success !== false) {
+        currentPwInput.value = '';
+        newPwInput.value = '';
+        toast(t('msg_password_changed'), 'success');
+        return;
+      }
+      if (result.status === 401) {
+        currentPwInput.classList.add('invalid'); currentPwInput.focus();
+        toast(t('err_current_password_wrong'), 'error');
+        return;
+      }
+      toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_password_change_failed'), 'error');
+    }).catch(function(){
+      changePwBtn.disabled = false;
+      pwSpinner.classList.add('hidden');
+      if (token) { toast(t('err_password_change_failed'), 'error'); }
+    });
+  });
+  function showRestartBanner(){
+    restarting = true;
+    restartBanner.classList.remove('hidden');
+    restartDashboardBtn.disabled = true;
+    if (restartBannerTimer) { clearTimeout(restartBannerTimer); }
+    restartBannerTimer = setTimeout(function(){ hideRestartBanner(); }, 90000);
+  }
+  function hideRestartBanner(){
+    restarting = false;
+    if (restartBanner) { restartBanner.classList.add('hidden'); }
+    if (restartDashboardBtn) { restartDashboardBtn.disabled = false; }
+    if (restartBannerTimer) { clearTimeout(restartBannerTimer); restartBannerTimer = null; }
+  }
+  restartDashboardBtn.addEventListener('click', function(){
+    askConfirm('confirm_restart_msg').then(function(ok){
+      if (!ok) { return; }
+      showRestartBanner();
+      apiWithStatus('/api/system/restart', 'POST', {}).then(function(result){
+        var data = result.data;
+        if (result.status === 401) { hideRestartBanner(); return; }
+        if (result.status === 200 && data && data.success !== false) {
+          toast(t('msg_restart_started'), 'info');
+          return;
+        }
+        if (result.status === 0) { return; }
+        hideRestartBanner();
+        toast(data && (data.error || data.detail || data.message) ? String(data.error || data.detail || data.message) : t('err_restart_failed'), 'error');
       });
     });
   });
 
   /* ---------- Message Reaction ---------- */
-  var EMOJI_GRID = ['👍', '❤️', '😂', '🔥', '✅', '🎉', '😍', '😎', '🤔', '😢', '👀', '💯', '🚀', '🙏', '💪', '🤣', '😅', '😊', '🎯', '⚡', '⭐', '🥳', '💀', '🤝'];
-  var SNOWFLAKE_RE = /^\d{17,20}$/;
-
-  function renderEmojiPicker(){
-    reactionPicker.innerHTML = EMOJI_GRID.map(function(emoji){
-      return '<button class="emoji-option" type="button" role="option" data-emoji="' + emoji + '" title="' + emoji + '">' + emoji + '</button>';
-    }).join('');
-  }
-  function updateReactionPreview(){
-    var value = reactionEmoji.value.trim();
-    reactionPreview.textContent = value || '?';
-  }
-  function setReactionEmoji(value){
-    reactionEmoji.value = value;
-    updateReactionPreview();
-  }
-  function toggleEmojiPicker(show){
-    if (typeof show !== 'boolean') { show = reactionPicker.classList.contains('hidden'); }
-    reactionPicker.classList.toggle('hidden', !show);
-    reactionToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
-  }
-  function validateSnowflake(input, errorKey){
-    var ok = SNOWFLAKE_RE.test(input.value.trim());
-    input.classList.toggle('invalid', !ok);
-    input.setAttribute('aria-invalid', ok ? 'false' : 'true');
-    if (!ok) { toast(t(errorKey), 'error'); }
-    return ok;
+  function parseReactionLink(value){
+    var text = String(value || '').trim();
+    if (!text) { return null; }
+    text = text.split(/[?#]/)[0].trim();
+    if (!text) { return null; }
+    var withoutScheme = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+    var segments = withoutScheme.split('/').map(function(seg){ return seg.trim(); }).filter(function(seg){ return seg !== ''; });
+    if (!segments.length) { return null; }
+    var channelsIdx = -1;
+    for (var i = 0; i < segments.length; i++) {
+      if (segments[i].toLowerCase() === 'channels') { channelsIdx = i; break; }
+    }
+    var host = null;
+    if (channelsIdx > 0) { host = segments[0]; }
+    else if (channelsIdx === -1 && segments[0].indexOf('.') !== -1) { host = segments[0]; }
+    if (host && !/^(?:[a-z0-9-]+\.)*(?:discord\.com|discordapp\.com)$/i.test(host)) { return null; }
+    var pathSegments = channelsIdx >= 0 ? segments.slice(channelsIdx + 1) : segments;
+    if (channelsIdx >= 0 && pathSegments.length < 3) { return null; }
+    var ids = pathSegments.filter(function(seg){ return /^\d{17,20}$/.test(seg); });
+    if (ids.length < 2) { return null; }
+    return { channel_id: ids[ids.length - 2], message_id: ids[ids.length - 1] };
   }
   function submitReaction(){
-    var channelOk = validateSnowflake(reactionChannel, 'err_channel_id_invalid');
-    var messageOk = validateSnowflake(reactionMessage, 'err_enter_message_id');
-    var emoji = reactionEmoji.value.trim();
-    if (!channelOk || !messageOk) { return; }
-    if (!emoji) { toast(t('err_emoji_empty'), 'error'); return; }
+    var parsed = parseReactionLink(reactionLink.value);
+    if (!parsed) {
+      reactionLink.classList.add('invalid');
+      reactionLink.setAttribute('aria-invalid', 'true');
+      toast(t('err_reaction_link_invalid'), 'error');
+      return;
+    }
+    reactionLink.classList.remove('invalid');
+    reactionLink.setAttribute('aria-invalid', 'false');
 
     reactionSend.disabled = true;
     reactionSpinner.classList.remove('hidden');
     apiWithStatus('/api/reaction', 'POST', {
-      channel_id: reactionChannel.value.trim(),
-      message_id: reactionMessage.value.trim(),
-      emoji: emoji
+      channel_id: parsed.channel_id,
+      message_id: parsed.message_id,
+      emoji: ''
     }).then(function(result){
       reactionSend.disabled = false;
       reactionSpinner.classList.add('hidden');
       var data = result.data;
-      if (result.status === 200 && data && data.success && typeof data.reacted === 'number') {
-        if (data.reacted > 0) {
-          toast(t('msg_reaction_sent').replace('{n}', data.reacted), 'success');
-        } else {
+      if (result.status === 200 && data && typeof data.reacted === 'number') {
+        if (data.error === 'no_emoji') {
+          toast(t('err_reaction_no_emoji'), 'error');
+          return;
+        }
+        if (data.error === 'fetch_failed') {
+          toast(t('err_reaction_fetch_failed'), 'error');
+          return;
+        }
+        if (data.success && data.reacted > 0) {
+          var msg = t('msg_reaction_sent').replace('{n}', data.reacted);
+          if (data.emoji) {
+            msg = msg.replace('{emoji}', String(data.emoji));
+          } else {
+            msg = msg.replace('{emoji} ', '').replace('{emoji}', '');
+          }
+          toast(msg, 'success');
+        } else if (data.success) {
           toast(t('msg_reaction_none'), 'error');
         }
-        return;
+        if (data.success) { return; }
       }
       if (result.status === 500 || result.status === 503) {
         toast(t('err_server_error'), 'error');
@@ -1437,20 +2456,11 @@ input.invalid{border-color:var(--red) !important;}
       toast(data && data.detail ? String(data.detail) : t('err_request_failed'), 'error');
     });
   }
-  reactionToggle.addEventListener('click', function(){ toggleEmojiPicker(); });
-  reactionPicker.addEventListener('click', function(event){
-    var option = event.target.closest('.emoji-option');
-    if (!option) { return; }
-    setReactionEmoji(option.getAttribute('data-emoji'));
-    toggleEmojiPicker(false);
+  reactionLink.addEventListener('input', function(){
+    reactionLink.classList.remove('invalid');
+    reactionLink.setAttribute('aria-invalid', 'false');
   });
-  reactionEmoji.addEventListener('input', updateReactionPreview);
   reactionSend.addEventListener('click', submitReaction);
-  document.addEventListener('click', function(event){
-    if (reactionPicker.classList.contains('hidden')) { return; }
-    if (event.target.closest('#reaction-picker') || event.target.closest('#reaction-emoji-toggle')) { return; }
-    toggleEmojiPicker(false);
-  });
 
   /* ---------- Modals: Move / Chat ---------- */
   function openModal(el){
@@ -1542,11 +2552,84 @@ input.invalid{border-color:var(--red) !important;}
     });
   });
 
+  /* ---------- Tabs ---------- */
+  var TAB_STORAGE_KEY = 'mgl_active_tab';
+  var TAB_NAMES = ['control', 'tokens', 'log', 'settings'];
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
+  var tabPanels = {
+    control: $('panel-control'),
+    tokens: $('panel-tokens'),
+    log: $('panel-log'),
+    settings: $('panel-settings')
+  };
+  var tabButtonsByName = {};
+  tabButtons.forEach(function(btn){ tabButtonsByName[btn.getAttribute('data-tab')] = btn; });
+  function savedTabName(){
+    try {
+      var saved = localStorage.getItem(TAB_STORAGE_KEY);
+      return TAB_NAMES.indexOf(saved) !== -1 ? saved : 'control';
+    } catch (err) { return 'control'; }
+  }
+  function scrollLogToBottom(){
+    if (!logConsole) { return; }
+    logConsole.scrollTop = logConsole.scrollHeight;
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function(){ logConsole.scrollTop = logConsole.scrollHeight; });
+    }
+  }
+  function ensureTokenPanelOpen(){
+    if (!tokenBody || !tokenBody.classList.contains('hidden')) { return; }
+    tokenBody.classList.remove('hidden');
+    if (tokenHead) {
+      tokenHead.classList.add('open');
+      tokenHead.setAttribute('aria-expanded', 'true');
+    }
+    if (token && !isTokenExpired(token)) { loadTokens(); }
+  }
+  function activateTab(name){
+    var active = TAB_NAMES.indexOf(name) !== -1 ? name : 'control';
+    TAB_NAMES.forEach(function(tabName){
+      var selected = tabName === active;
+      var btn = tabButtonsByName[tabName];
+      if (btn) {
+        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+        btn.tabIndex = selected ? 0 : -1;
+      }
+      var panel = tabPanels[tabName];
+      if (panel) { panel.hidden = !selected; }
+    });
+    try { localStorage.setItem(TAB_STORAGE_KEY, active); } catch (err) {}
+    if (active === 'log') { scrollLogToBottom(); }
+    if (active === 'tokens') { ensureTokenPanelOpen(); }
+    return active;
+  }
+  tabButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){ activateTab(btn.getAttribute('data-tab')); });
+  });
+  var tabList = document.querySelector('.tab-bar');
+  if (tabList) {
+    tabList.addEventListener('keydown', function(event){
+      var keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+      if (keys.indexOf(event.key) === -1) { return; }
+      var focusedName = document.activeElement && document.activeElement.getAttribute('data-tab');
+      var current = TAB_NAMES.indexOf(focusedName);
+      if (current === -1) { return; }
+      var next = current;
+      if (event.key === 'ArrowRight') { next = (current + 1) % TAB_NAMES.length; }
+      else if (event.key === 'ArrowLeft') { next = (current - 1 + TAB_NAMES.length) % TAB_NAMES.length; }
+      else if (event.key === 'Home') { next = 0; }
+      else if (event.key === 'End') { next = TAB_NAMES.length - 1; }
+      event.preventDefault();
+      activateTab(TAB_NAMES[next]);
+      var btn = tabButtonsByName[TAB_NAMES[next]];
+      if (btn) { btn.focus(); }
+    });
+  }
+
   /* ---------- Init ---------- */
   injectAssets();
   applyLanguage();
-  renderEmojiPicker();
-  updateReactionPreview();
+  activateTab(savedTabName());
   modeSelect.addEventListener('change', function(){
     leaderWrap.classList.toggle('hidden', modeSelect.value !== 'auto_room');
   });

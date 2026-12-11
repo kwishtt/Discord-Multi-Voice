@@ -5,6 +5,7 @@ Token Check/token_details.csv
 Token Check/tokens.bak
 *.bak
 .env
+dashboard_state.json
 
 # Ignore all plain-text files (do not upload .txt)
 *.txt
@@ -24,6 +25,7 @@ dist/
 
 # Logs
 *.log
+logs/
 
 # IDE specific
 .vscode/

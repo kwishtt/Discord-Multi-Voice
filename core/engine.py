@@ -10,15 +10,19 @@ khiển bằng terminal (control_loop) bằng API cho dashboard.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import inspect
 import math
+import os
 import random
+import re
 import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable
 
+import aiohttp
 import discord
 
 from core.logger import app_logger
@@ -29,6 +33,28 @@ StateListener = Callable[[BotState], Any]
 # Gốc project (thư mục chứa core/) để đường dẫn tương đối luôn ổn định
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+TOKEN_CHECK_URL = "https://discord.com/api/v9/users/@me"
+TOKEN_CHECK_CONCURRENCY = 10
+TOKEN_CHECK_TIMEOUT_SECONDS = 10.0
+# Timeout giai đoạn login (HTTP static_login).
+LOGIN_TIMEOUT_SECONDS = 30.0
+# Timeout chờ bot ready sau khi login+connect; quá hạn thì bỏ bot này
+# (đánh dấu error) để một token treo không giữ fleet vô hạn. Sau khi
+# ready, vòng connect chạy dài hạn như cũ.
+READY_TIMEOUT_SECONDS = 120.0
+# Thời gian chờ leader được move sang room mới trong auto-room.
+AUTO_ROOM_LEADER_TIMEOUT_SECONDS = 180.0
+
+
+# Mặc định khi BotManager chưa được inject owner từ dashboard/config
+# (OWNER_ID chưa đặt trong env): giữ hành vi cũ của bản hardcode.
+LEGACY_OWNER_ID = 1119601947683590145
+
+
+def _unchecked_health_entry() -> dict[str, Any]:
+    """Trạng thái sức khỏe token chưa từng được kiểm tra."""
+    return {"status": "unchecked", "last_checked_at": None}
+
 
 def _resolve_tokens_path(filepath: str) -> Path:
     """Đổi đường dẫn file token thành tuyệt đối, neo theo thư mục project."""
@@ -36,6 +62,173 @@ def _resolve_tokens_path(filepath: str) -> Path:
     if path.is_absolute():
         return path
     return _PROJECT_ROOT / path
+
+
+# -----------------------------------------------------------------------------
+# Emoji extraction (pure, stdlib only): emoji đầu tiên trong nội dung tin nhắn
+# -----------------------------------------------------------------------------
+_CUSTOM_EMOJI_RE = re.compile(r"<a?:([A-Za-z0-9_]{2,32}):(\d+)>")
+
+# Các khoảng codepoint coi là emoji base (pragmatic, stdlib-only thay cho \p{Emoji}).
+_EMOJI_BASE_RANGES: tuple[tuple[int, int], ...] = (
+    (0x1F000, 0x1FAFF),  # pictographs, emoticons, transport, flags (RI), skin tones...
+    (0x2600, 0x27BF),  # misc symbols + dingbats (☀-➿)
+    (0x2300, 0x23FF),  # misc technical (⌚ ⏰ ⏩...)
+    (0x2194, 0x2199),  # ↔ ↕ ↖ ↗ ↘ ↙
+    (0x21A9, 0x21AA),  # ↩ ↪
+    (0x25AA, 0x25AB),  # ▪ ▫
+    (0x25FB, 0x25FE),  # ◻ ◼ ◽ ◾
+    (0x2934, 0x2935),  # ⤴ ⤵
+    (0x2B05, 0x2B07),  # ⬅ ⬆ ⬇
+    (0x2B1B, 0x2B1C),  # ⬛ ⬜
+)
+_EMOJI_BASE_SINGLES: frozenset[int] = frozenset(
+    {
+        0x00A9,  # ©
+        0x00AE,  # ®
+        0x203C,  # ‼
+        0x2049,  # ⁉
+        0x2122,  # ™
+        0x2139,  # ℹ
+        0x24C2,  # Ⓜ
+        0x25B6,  # ▶
+        0x25C0,  # ◀
+        0x2B50,  # ⭐
+        0x2B55,  # ⭕
+        0x3030,  # 〰
+        0x303D,  # 〽
+        0x3297,  # ㊗
+        0x3299,  # ㊙
+    }
+)
+_RI_FIRST, _RI_LAST = 0x1F1E6, 0x1F1FF
+_SKIN_TONE_FIRST, _SKIN_TONE_LAST = 0x1F3FB, 0x1F3FF
+_VS16 = 0xFE0F
+_ZWJ = 0x200D
+_KEYCAP = 0x20E3
+_TAG_FIRST, _TAG_LAST = 0xE0020, 0xE007F
+_KEYCAP_BASES = frozenset("#*0123456789")
+
+
+def _is_emoji_base_codepoint(cp: int) -> bool:
+    """True nếu codepoint là emoji base theo các khoảng pragmatic ở trên."""
+    if cp in _EMOJI_BASE_SINGLES:
+        return True
+    return any(lo <= cp <= hi for lo, hi in _EMOJI_BASE_RANGES)
+
+
+def _keycap_end(content: str, start: int, limit: int) -> int | None:
+    """End index của keycap sequence tại ``start`` (#/* /0-9 [FE0F] 20E3), hoặc None."""
+    if start >= limit or content[start] not in _KEYCAP_BASES:
+        return None
+    j = start + 1
+    if j < limit and ord(content[j]) == _VS16:
+        j += 1
+    if j < limit and ord(content[j]) == _KEYCAP:
+        return j + 1
+    return None
+
+
+def _is_emoji_unit_start(content: str, index: int, limit: int) -> bool:
+    """True nếu vị trí ``index`` bắt đầu một emoji unit (base / RI / keycap)."""
+    if index >= limit:
+        return False
+    cp = ord(content[index])
+    if _is_emoji_base_codepoint(cp) or _RI_FIRST <= cp <= _RI_LAST:
+        return True
+    return _keycap_end(content, index, limit) is not None
+
+
+def _consume_emoji_unit(content: str, start: int, limit: int) -> int:
+    """Ăn hết một emoji unit tại ``start``; trả end index (start nếu không phải emoji)."""
+    cp = ord(content[start])
+
+    # Cờ quốc gia: hai regional indicator liên tiếp = một emoji.
+    if _RI_FIRST <= cp <= _RI_LAST:
+        end = start + 1
+        if end < limit and _RI_FIRST <= ord(content[end]) <= _RI_LAST:
+            end += 1
+        return end
+
+    # Keycap: #/* /0-9 [FE0F] 20E3
+    keycap_end = _keycap_end(content, start, limit)
+    if keycap_end is not None:
+        return keycap_end
+
+    if not _is_emoji_base_codepoint(cp):
+        return start
+
+    end = start + 1
+
+    # Cờ phân vùng (🏴 + tag chars ... + E007F), ví dụ England/Scotland/Wales.
+    if cp == 0x1F3F4:
+        j = end
+        while j < limit and _TAG_FIRST <= ord(content[j]) <= _TAG_LAST:
+            j += 1
+            if ord(content[j - 1]) == _TAG_LAST:
+                break
+        end = j
+
+    # Modifier nối ngay sau base: VS16 FE0F và skin tone, theo bất kỳ thứ tự nào
+    # (ví dụ ☝️🏽 = 261D FE0F 1F3FD).
+    while end < limit:
+        next_cp = ord(content[end])
+        if next_cp == _VS16 or _SKIN_TONE_FIRST <= next_cp <= _SKIN_TONE_LAST:
+            end += 1
+        else:
+            break
+    return end
+
+
+def _consume_unicode_emoji(content: str, start: int, limit: int) -> int:
+    """Ăn hết emoji unicode tại ``start`` gồm modifier và chuỗi ZWJ (200D)."""
+    end = _consume_emoji_unit(content, start, limit)
+    if end == start:  # pragma: no cover - caller đã kiểm tra unit start
+        return end
+    while end < limit and ord(content[end]) == _ZWJ:
+        next_start = end + 1
+        if not _is_emoji_unit_start(content, next_start, limit):
+            break
+        next_end = _consume_emoji_unit(content, next_start, limit)
+        if next_end <= next_start:  # pragma: no cover - đã kiểm tra ở trên
+            break
+        end = next_end
+    return end
+
+
+def _find_first_unicode_emoji(content: str, limit: int) -> str | None:
+    """Tìm emoji unicode đầu tiên trong ``content[:limit]``; trả chuỗi hoặc None."""
+    index = 0
+    while index < limit:
+        if _is_emoji_unit_start(content, index, limit):
+            end = _consume_unicode_emoji(content, index, limit)
+            if end > index:
+                return content[index:end]
+        index += 1
+    return None
+
+
+def extract_first_emoji(content: str) -> str | None:
+    """Trả emoji đầu tiên trong ``content`` theo thứ tự văn bản, hoặc None.
+
+    Ưu tiên theo vị trí xuất hiện (custom và unicode tranh nhau theo index):
+    custom emoji ``<a?:name:id>`` trả ``"name:id"`` (bỏ tiền tố animated);
+    unicode trả nguyên chuỗi gốc (gồm skin tone/VS16, cặp cờ regional
+    indicator, keycap, và toàn bộ chuỗi ZWJ nếu có). Hàm thuần stdlib,
+    không I/O.
+    """
+    if not content:
+        return None
+
+    custom_match = _CUSTOM_EMOJI_RE.search(content)
+    # Unicode chỉ được thắng nếu xuất hiện trước custom emoji đầu tiên.
+    limit = custom_match.start() if custom_match else len(content)
+    unicode_emoji = _find_first_unicode_emoji(content, limit)
+    if unicode_emoji is not None:
+        return unicode_emoji
+    if custom_match is not None:
+        return f"{custom_match.group(1)}:{custom_match.group(2)}"
+    return None
 
 
 # -----------------------------------------------------------------------------
@@ -113,13 +306,19 @@ def _on_async_callback_done(task: "asyncio.Task[Any]") -> None:
 class Bot(discord.Client):
     """Client riêng cho từng token, quản lý kết nối voice và state cho API."""
 
-    # ID duy nhất được phép dùng lệnh chat đồng loạt
-    OWNER_ID: int = 1119601947683590145  # TODO
-
-    def __init__(self, token: str, channel_id: int) -> None:
+    def __init__(
+        self,
+        token: str,
+        channel_id: int,
+        owner_id_provider: Callable[[], int | None] | None = None,
+    ) -> None:
         super().__init__()
         self.token_str: str = token
         self.target_channel_id: int = channel_id
+        # Đọc owner tại thời điểm xử lý tin nhắn qua provider do
+        # BotManager gắn (đọc BotManager.owner_id trực tiếp), nên thay
+        # đổi từ UI có hiệu lực ngay; không có provider = legacy default.
+        self._owner_id_provider: Callable[[], int | None] | None = owner_id_provider
         self.vc: discord.VoiceClient | None = None
         self.is_connected: bool = False
         self.is_streaming: bool = False
@@ -132,6 +331,13 @@ class Bot(discord.Client):
     # ------------------------------------------------------------------
     # State helpers
     # ------------------------------------------------------------------
+    @property
+    def owner_id(self) -> int | None:
+        """Owner ID hiệu lực hiện tại (None = echo/DM owner tắt)."""
+        if self._owner_id_provider is not None:
+            return self._owner_id_provider()
+        return LEGACY_OWNER_ID
+
     @property
     def token_masked(self) -> str:
         """Trả token đã che, dùng để hiển thị trên dashboard."""
@@ -252,7 +458,10 @@ class Bot(discord.Client):
         """Lắng nghe lệnh chat đặc biệt ``<!nội dung>`` từ owner."""
         if self.user is None or message.author.id == self.user.id:
             return
-        if message.author.id != self.OWNER_ID:
+        # Đọc BotManager.owner_id tại thời điểm xử lý tin nhắn (qua
+        # provider) để thay đổi từ UI có hiệu lực ngay; None = echo tắt.
+        owner_id = self.owner_id
+        if owner_id is None or message.author.id != owner_id:
             return
 
         content = message.content.strip()
@@ -574,6 +783,34 @@ class Bot(discord.Client):
             self.notify_state_change()
             return False
 
+    async def send_dm(self, user_id: int, content: str) -> bool:
+        """Gửi DM tới một user bằng ``fetch_user`` → ``create_dm`` → send.
+
+        Bỏ qua (False) nếu chính bot này là user đích để tránh bot tự DM
+        chính chủ tài khoản của nó. Không bao giờ raise.
+        """
+        if self.user is not None and self.user.id == user_id:
+            app_logger.info(
+                "Bỏ qua DM: bot %s chính là owner %s", self.user, user_id
+            )
+            return False
+        try:
+            user = await self.fetch_user(user_id)
+            create_dm = getattr(user, "create_dm", None)
+            if callable(create_dm):
+                dm_channel = await create_dm()
+            else:
+                dm_channel = await self.create_dm(user)
+            await dm_channel.send(content)
+            self.error = None
+            app_logger.info("Đã gửi DM tới user %s qua %s", user_id, self.user)
+            return True
+        except Exception as exc:
+            self.error = str(exc)
+            app_logger.warning("Gửi DM tới user %s qua %s thất bại: %s", user_id, self.user, exc)
+            self.notify_state_change()
+            return False
+
 
 class BotManager:
     """Quản lý tập trung các bot cho web dashboard."""
@@ -583,6 +820,21 @@ class BotManager:
         self.tokens: list[str] = []
         self.channel_ids: list[int] = []  # Hỗ trợ nhiều channel
         self.tokens_file: str = tokens_file
+        # Inject từ dashboard.py lúc boot + settings endpoint khi đổi
+        # (engine không import config). Mặc định legacy như bản cũ;
+        # dashboard sẽ ghi đè bằng giá trị từ env (None khi OWNER_ID="").
+        self.owner_id: int | None = LEGACY_OWNER_ID
+        self.auto_filter_tokens: bool = True
+        # Health song song (aligned) với self.tokens: status từng token +
+        # thời điểm kiểm tra gần nhất của token đó.
+        self.token_health: list[dict[str, Any]] = []
+        self.tokens_last_checked_at: float | None = None
+        # Số token invalid đã loại ở lần lọc gần nhất; vẫn tính vào
+        # tokens_health.invalid/total cho tới khi danh sách token đổi
+        # qua load/save thông thường (xem get_tokens_health_summary).
+        self._invalid_removed_last_filter: int = 0
+        self._filtering: bool = False
+        self._starting: bool = False  # chống START trùng lặp (kể cả lúc đang lọc preflight)
         self.state_listeners: list[StateListener] = []
         self.active_mode: str = "idle"  # "idle" / "normal" / "auto_room"
         self.start_timestamp: float = time.time()
@@ -609,7 +861,7 @@ class BotManager:
         self, token: str, channel_id: int, is_leader: bool = False
     ) -> Bot:
         """Tạo bot, gắn callback state và thêm vào danh sách quản lý."""
-        bot = Bot(token, channel_id)
+        bot = Bot(token, channel_id, owner_id_provider=lambda: self.owner_id)
         bot.is_leader = is_leader
         bot.on_state_change = self._dispatch_state
         self.bots.append(bot)
@@ -632,15 +884,33 @@ class BotManager:
         if not path.exists():
             app_logger.error("Không tìm thấy file token: %s", path)
             self.tokens = []
+            self.token_health = []
+            self.tokens_last_checked_at = None
+            self._invalid_removed_last_filter = 0
             return
 
         lines = path.read_text(encoding="utf-8").splitlines()
-        self.tokens = [line.strip() for line in lines if line.strip()]
+        raw_tokens = [line.strip() for line in lines if line.strip()]
+        # Khử trùng giữ nguyên thứ tự: token trùng sẽ start đôi nếu không lọc.
+        self.tokens = list(dict.fromkeys(raw_tokens))
+        if len(self.tokens) != len(raw_tokens):
+            app_logger.warning(
+                "File token có %d dòng trùng; đã khử còn %d token duy nhất.",
+                len(raw_tokens) - len(self.tokens),
+                len(self.tokens),
+            )
+        self.token_health = [_unchecked_health_entry() for _ in self.tokens]
+        self.tokens_last_checked_at = None
+        self._invalid_removed_last_filter = 0
         app_logger.info("Đã nạp %d token từ %s", len(self.tokens), path)
 
-    def save_tokens(self, tokens: list[str]) -> None:
-        """Ghi danh sách token vào file và cập nhật bộ nhớ."""
-        cleaned = [token.strip() for token in tokens if token.strip()]
+    def _write_tokens_file(self, cleaned: list[str]) -> None:
+        """Ghi danh sách token (đã clean) nguyên tử, giữ nguyên backup ``.bak``.
+
+        Thứ tự: tạo ``.bak`` trước, rồi ghi file tạm cùng thư mục và
+        ``os.replace`` đè lên file gốc — ghi dở dang không thể làm hỏng
+        danh sách token hiện tại.
+        """
         path = _resolve_tokens_path(self.tokens_file)
         path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -655,23 +925,398 @@ class BotManager:
         content = "\n".join(cleaned)
         if content:
             content += "\n"
-        path.write_text(content, encoding="utf-8")
-        self.tokens = cleaned
+        temp_path = path.with_name(f"{path.name}.tmp")
+        try:
+            with temp_path.open("w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+            # File token là secret: khóa quyền 0o600 trước khi thay thế.
+            with contextlib.suppress(OSError):
+                os.chmod(temp_path, 0o600)
+            os.replace(temp_path, path)
+            with contextlib.suppress(OSError):
+                os.chmod(path, 0o600)
+        except Exception:
+            temp_path.unlink(missing_ok=True)
+            raise
+        self.tokens = list(cleaned)
         app_logger.info("Đã lưu %d token vào %s", len(cleaned), path)
+
+    def save_tokens(self, tokens: list[str]) -> None:
+        """Ghi danh sách token vào file và cập nhật bộ nhớ (khử trùng, giữ thứ tự)."""
+        cleaned = list(
+            dict.fromkeys(token.strip() for token in tokens if token.strip())
+        )
+
+        # Giữ health của token đã kiểm tra nếu token còn trong danh sách mới.
+        previous: dict[str, dict[str, Any]] = {}
+        for old_token, entry in zip(self.tokens, self.token_health):
+            previous.setdefault(old_token, dict(entry))
+
+        self._write_tokens_file(cleaned)
+        self.token_health = [
+            dict(previous[token]) if token in previous else _unchecked_health_entry()
+            for token in cleaned
+        ]
+        self._invalid_removed_last_filter = 0
+        checked_times = [
+            entry["last_checked_at"]
+            for entry in self.token_health
+            if entry.get("last_checked_at") is not None
+        ]
+        self.tokens_last_checked_at = max(checked_times) if checked_times else None
+
+    def _append_dead_tokens(self, dead_tokens: list[str]) -> int:
+        """Thêm token invalid vào ``dead_tokens.txt`` cạnh file token, khử trùng.
+
+        Trả về số token thực sự được thêm (chưa có sẵn trong file).
+        """
+        if not dead_tokens:
+            return 0
+
+        path = _resolve_tokens_path(self.tokens_file).with_name("dead_tokens.txt")
+        existing: set[str] = set()
+        needs_newline = False
+        if path.exists():
+            content = path.read_text(encoding="utf-8")
+            existing = {line.strip() for line in content.splitlines() if line.strip()}
+            needs_newline = bool(content) and not content.endswith("\n")
+
+        fresh: list[str] = []
+        seen: set[str] = set(existing)
+        for token in dead_tokens:
+            if token not in seen:
+                fresh.append(token)
+                seen.add(token)
+        if not fresh:
+            return 0
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            if needs_newline:
+                handle.write("\n")
+            for token in fresh:
+                handle.write(f"{token}\n")
+        with contextlib.suppress(OSError):
+            os.chmod(path, 0o600)
+        app_logger.info(
+            "Đã thêm %d token hết hạn vào %s", len(fresh), path
+        )
+        return len(fresh)
+
+    @property
+    def is_filtering(self) -> bool:
+        """True khi một đợt lọc token đang chạy."""
+        return self._filtering
+
+    def get_tokens_health_summary(self) -> dict[str, Any]:
+        """Tổng hợp health cho ``/api/status`` (chỉ thêm field, không đổi field cũ).
+
+        ``invalid`` gồm cả token invalid đã bị loại ở đợt lọc gần nhất
+        (bảo toàn thông tin "đã tìm thấy bao nhiêu token chết"); vì vậy
+        ``total = len(tokens) + invalid_removed_last_filter`` và tổng
+        các nhóm luôn bằng ``total``. Đổi danh sách token qua
+        load/save thông thường sẽ reset phần này.
+        """
+        entries = list(self.token_health[: len(self.tokens)])
+        while len(entries) < len(self.tokens):
+            entries.append(_unchecked_health_entry())
+
+        counts = {"valid": 0, "invalid": 0, "locked": 0, "unknown": 0, "unchecked": 0}
+        for entry in entries:
+            status = entry.get("status", "unchecked")
+            if status in counts:
+                counts[status] += 1
+            else:
+                counts["unchecked"] += 1
+
+        removed_invalid = self._invalid_removed_last_filter
+        return {
+            "total": len(self.tokens) + removed_invalid,
+            "valid": counts["valid"],
+            "invalid": counts["invalid"] + removed_invalid,
+            "locked": counts["locked"],
+            "unknown": counts["unknown"],
+            "unchecked": counts["unchecked"],
+            "last_checked_at": self.tokens_last_checked_at,
+        }
+
+    async def _check_token_status(
+        self, session: aiohttp.ClientSession, token: str, semaphore: asyncio.Semaphore
+    ) -> str:
+        """Kiểm tra một token: 200=valid, 401=invalid, 403=locked, còn lại=unknown.
+
+        Locked (bị khóa/xác minh) được giữ trong file nhưng loại khỏi
+        lần launch này. Unknown (429/timeout/mạng/HTTP khác) luôn giữ
+        và vẫn launch (fail-open), không bao giờ xóa token vì lý do
+        không chắc chắn.
+        """
+        async with semaphore:
+            try:
+                async with session.get(
+                    TOKEN_CHECK_URL,
+                    headers={"Authorization": token},
+                    timeout=aiohttp.ClientTimeout(
+                        total=TOKEN_CHECK_TIMEOUT_SECONDS
+                    ),
+                ) as response:
+                    if response.status == 200:
+                        return "valid"
+                    if response.status == 401:
+                        return "invalid"
+                    if response.status == 403:
+                        app_logger.debug(
+                            "Token %s... bị khóa (403); giữ trong file, loại khỏi launch",
+                            token[:6],
+                        )
+                        return "locked"
+                    app_logger.debug(
+                        "Token %s... trả HTTP %d khi kiểm tra; giữ lại (unknown)",
+                        token[:6],
+                        response.status,
+                    )
+                    return "unknown"
+            except Exception as exc:
+                app_logger.debug(
+                    "Không kiểm tra được token %s... (%s); giữ lại (unknown)",
+                    token[:6],
+                    exc,
+                )
+                return "unknown"
+
+    async def filter_tokens(self) -> dict[str, Any]:
+        """Kiểm tra toàn bộ token đang nạp và loại token invalid (HTTP 401).
+
+        Token valid/locked/unknown được giữ nguyên thứ tự trong file;
+        token invalid được append (khử trùng) vào ``dead_tokens.txt``
+        và xóa khỏi file token qua ``_write_tokens_file`` (backup
+        ``.bak`` trước, ghi nguyên tử). Locked ở lại trong file nhưng
+        bị loại khỏi launch (xem ``_launchable_tokens``).
+        Trả payload đúng contract cho ``POST /api/tokens/filter``
+        (thêm field cộng ``locked``).
+        """
+        if self._filtering:
+            raise RuntimeError("Đang lọc token, vui lòng chờ đợt lọc kết thúc")
+
+        self._filtering = True
+        try:
+            snapshot = list(self.tokens)
+            total = len(snapshot)
+            app_logger.info("Bắt đầu lọc %d token...", total)
+            semaphore = asyncio.Semaphore(TOKEN_CHECK_CONCURRENCY)
+            done = 0
+
+            async def _run(index: int, token: str) -> tuple[int, str]:
+                nonlocal done
+                status = await self._check_token_status(session, token, semaphore)
+                done += 1
+                app_logger.info(
+                    "[%d/%d] Token %s... (%d): %s",
+                    done,
+                    total,
+                    token[:6],
+                    index,
+                    status,
+                )
+                return index, status
+
+            statuses: list[str] = []
+            if total:
+                async with aiohttp.ClientSession() as session:
+                    pairs = await asyncio.gather(
+                        *(_run(i, token) for i, token in enumerate(snapshot))
+                    )
+                statuses = [status for _, status in sorted(pairs)]
+
+            checked_at = time.time()
+            valid = statuses.count("valid")
+            invalid = statuses.count("invalid")
+            locked = statuses.count("locked")
+            unknown = statuses.count("unknown")
+            invalid_tokens = [
+                token
+                for token, status in zip(snapshot, statuses)
+                if status == "invalid"
+            ]
+            remaining = [
+                token
+                for token, status in zip(snapshot, statuses)
+                if status != "invalid"
+            ]
+
+            if invalid_tokens:
+                self._append_dead_tokens(invalid_tokens)
+                self._write_tokens_file(remaining)
+
+            # Health của token còn lại aligned với danh sách active mới.
+            self.token_health = [
+                {"status": status, "last_checked_at": checked_at}
+                for status in statuses
+                if status != "invalid"
+            ]
+            self.tokens_last_checked_at = checked_at
+            self._invalid_removed_last_filter = invalid
+
+            details = [
+                {"index": index, "masked": f"{token[:6]}...", "status": status}
+                for index, (token, status) in enumerate(zip(snapshot, statuses))
+            ]
+            app_logger.info(
+                "Lọc token xong: %d valid, %d invalid (đã xóa), %d locked "
+                "(giữ file, loại khỏi launch), %d unknown, còn lại %d token",
+                valid,
+                invalid,
+                locked,
+                unknown,
+                len(self.tokens),
+            )
+            return {
+                "success": True,
+                "valid": valid,
+                "invalid": invalid,
+                "locked": locked,
+                "unknown": unknown,
+                "removed": invalid,
+                "details": details,
+            }
+        finally:
+            self._filtering = False
+
+    async def _maybe_auto_filter(self) -> None:
+        """Lọc token trước khi start nếu AUTO_FILTER_TOKENS đang bật."""
+        if not self.auto_filter_tokens:
+            return
+        if not self.tokens:
+            return
+        app_logger.info(
+            "AUTO_FILTER_TOKENS bật: lọc token hết hạn trước khi khởi động..."
+        )
+        try:
+            await self.filter_tokens()
+        except Exception as exc:
+            app_logger.warning(
+                "Tự động lọc token thất bại (%s); khởi động với danh sách hiện tại",
+                exc,
+            )
+
+    def _launchable_tokens(self) -> list[str]:
+        """Token được phép launch lần này: mọi token trừ locked (403).
+
+        Dựa trên health aligned với ``self.tokens``; token chưa kiểm
+        tra (unchecked) và unknown (fail-open) đều được launch.
+        """
+        launchable: list[str] = []
+        locked_count = 0
+        for index, token in enumerate(self.tokens):
+            status = "unchecked"
+            if index < len(self.token_health):
+                status = str(self.token_health[index].get("status", "unchecked"))
+            if status == "locked":
+                locked_count += 1
+                continue
+            launchable.append(token)
+        if locked_count:
+            app_logger.info(
+                "Loại %d token locked (403) khỏi lần launch này (vẫn giữ trong file)",
+                locked_count,
+            )
+        return launchable
+
+    async def _launch_tokens_round_robin(
+        self,
+        tokens: list[str],
+        channel_ids: list[int],
+        delay: float = 5.0,
+        first_index: int = 0,
+    ) -> int:
+        """Tạo bot cho ``tokens`` chia round-robin vào ``channel_ids``; trả số bot đã tạo."""
+        launched = 0
+        for offset, token in enumerate(tokens):
+            if len(token) < 5:
+                continue
+            index = first_index + offset
+            assigned_channel = channel_ids[offset % len(channel_ids)]
+            bot = self._create_bot(token, assigned_channel)
+            launched += 1
+            app_logger.info("Bot %d → Channel %s", index + 1, assigned_channel)
+            asyncio.create_task(self.safe_start_bot(bot, token))
+            if offset < len(tokens) - 1 and delay > 0:
+                app_logger.info(
+                    "Chờ %.1fs trước lần login tiếp theo... (%d/%d)",
+                    delay,
+                    index + 1,
+                    first_index + len(tokens),
+                )
+                await asyncio.sleep(delay)
+        return launched
 
     # ------------------------------------------------------------------
     # Khởi động
     # ------------------------------------------------------------------
     async def safe_start_bot(self, bot: Bot, token: str) -> None:
-        """Wrapper chạy bot an toàn, bắt lỗi login và cập nhật state."""
+        """Wrapper chạy bot an toàn, bắt lỗi login và cập nhật state.
+
+        ``bot.start()`` cũ tương đương ``login() + connect()``. Ở đây:
+        ``login()`` (HTTP) timeout ``LOGIN_TIMEOUT_SECONDS``; sau đó
+        chờ bot ready tối đa ``READY_TIMEOUT_SECONDS`` (120s) — quá hạn
+        thì đánh dấu error và đóng bot này, fleet vẫn tiếp tục. Khi đã
+        ready, vòng ``connect()`` chạy dài hạn như trước.
+        """
+        connect_task: asyncio.Task[Any] | None = None
+        ready_task: asyncio.Task[Any] | None = None
         try:
-            await bot.start(token)
+            await asyncio.wait_for(bot.login(token), timeout=LOGIN_TIMEOUT_SECONDS)
+            connect_task = asyncio.create_task(bot.connect(reconnect=True))
+            ready_task = asyncio.create_task(bot.wait_until_ready())
+            done, _pending = await asyncio.wait(
+                {connect_task, ready_task},
+                timeout=READY_TIMEOUT_SECONDS,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if ready_task in done:
+                ready_task.result()
+                await connect_task
+            elif connect_task in done:
+                # Mất kết nối/rớt trước khi ready: hủy task chờ ready rồi
+                # nổi lỗi của connect_task ra các handler bên dưới.
+                ready_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await ready_task
+                connect_task.result()
+            else:
+                bot.error = (
+                    f"Bot chưa ready sau {READY_TIMEOUT_SECONDS:.0f}s, bỏ qua token này"
+                )
+                app_logger.error(
+                    "Ready timeout token %s... sau %.0fs; bỏ qua bot này, fleet tiếp tục.",
+                    token[:6],
+                    READY_TIMEOUT_SECONDS,
+                )
+                connect_task.cancel()
+                ready_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asyncio.gather(
+                        connect_task, ready_task, return_exceptions=True
+                    )
+                with contextlib.suppress(Exception):
+                    await bot.close()
         except discord.LoginFailure:
             bot.error = "Token không hợp lệ hoặc đã hết hạn"
             app_logger.error(
                 "Đăng nhập thất bại: token %s... không hợp lệ.", token[:6]
             )
+        except asyncio.TimeoutError:
+            bot.error = f"Login quá {LOGIN_TIMEOUT_SECONDS:.0f}s, bỏ qua token này"
+            app_logger.error(
+                "Login timeout token %s... sau %.0fs; bỏ qua bot này.",
+                token[:6],
+                LOGIN_TIMEOUT_SECONDS,
+            )
+            with contextlib.suppress(Exception):
+                await bot.close()
         except asyncio.CancelledError:
+            for task in (connect_task, ready_task):
+                if task is not None and not task.done():
+                    task.cancel()
             raise
         except Exception as exc:
             bot.error = str(exc)
@@ -682,7 +1327,26 @@ class BotManager:
     async def start_normal(
         self, channel_ids: list[int] | None = None, delay: float = 5.0
     ) -> None:
-        """Chế độ thường: chia đều bot vào các voice channel (round-robin)."""
+        """Chế độ thường: chia đều bot vào các voice channel (round-robin).
+
+        Bỏ qua nếu đã có bot active hoặc một START khác đang chạy
+        (chống trùng bot khi gọi START hai lần).
+        """
+        if self.bots or self._starting:
+            app_logger.warning(
+                "Bỏ qua START: bot đã active hoặc đang khởi động (stop trước khi start lại)."
+            )
+            return
+        self._starting = True
+        try:
+            await self._start_normal_impl(channel_ids, delay)
+        finally:
+            self._starting = False
+
+    async def _start_normal_impl(
+        self, channel_ids: list[int] | None = None, delay: float = 5.0
+    ) -> None:
+        """Thân của ``start_normal`` (đã qua guard chống trùng lặp)."""
         if channel_ids:
             self.channel_ids = list(channel_ids)
 
@@ -693,34 +1357,47 @@ class BotManager:
             app_logger.error("Chưa có token nào; hãy gọi load_tokens() trước.")
             return
 
+        await self._maybe_auto_filter()
+        launch_tokens = self._launchable_tokens()
+        if not launch_tokens:
+            app_logger.error(
+                "Không còn token nào để launch sau khi lọc/loại locked; không khởi động."
+            )
+            return
+
         self.active_mode = "normal"
         self.start_timestamp = time.time()
-
-        num_channels = len(self.channel_ids)
-        for i, token in enumerate(self.tokens):
-            if len(token) < 5:
-                continue
-
-            assigned_channel = self.channel_ids[i % num_channels]
-            bot = self._create_bot(token, assigned_channel)
-            app_logger.info("Bot %d → Channel %s", i + 1, assigned_channel)
-
-            asyncio.create_task(self.safe_start_bot(bot, token))
-
-            if i < len(self.tokens) - 1 and delay > 0:
-                app_logger.info(
-                    "Chờ %.1fs trước lần login tiếp theo... (%d/%d)",
-                    delay,
-                    i + 1,
-                    len(self.tokens),
-                )
-                await asyncio.sleep(delay)
+        await self._launch_tokens_round_robin(
+            launch_tokens, list(self.channel_ids), delay
+        )
 
     async def start_auto_room(
         self, lobby_id: int, leader_count: int = 5, delay: float = 5.0
     ) -> None:
-        """Auto-Room: leader join lobby, đợi bị move, rồi phân phối phần còn lại."""
-        total = len(self.tokens)
+        """Auto-Room: leader join lobby, đợi bị move, rồi phân phối phần còn lại.
+
+        Bỏ qua nếu đã có bot active hoặc một START khác đang chạy.
+        """
+        if self.bots or self._starting:
+            app_logger.warning(
+                "Bỏ qua START: bot đã active hoặc đang khởi động (stop trước khi start lại)."
+            )
+            return
+        self._starting = True
+        try:
+            await self._start_auto_room_impl(lobby_id, leader_count, delay)
+        finally:
+            self._starting = False
+
+    async def _start_auto_room_impl(
+        self, lobby_id: int, leader_count: int = 5, delay: float = 5.0
+    ) -> None:
+        """Thân của ``start_auto_room`` (đã qua guard chống trùng lặp)."""
+        # Lọc token TRƯỚC khi chọn leader; leader/remaining cắt từ
+        # danh sách đã lọc và đã loại locked.
+        await self._maybe_auto_filter()
+        launch_tokens = self._launchable_tokens()
+        total = len(launch_tokens)
         if total < leader_count:
             app_logger.error(
                 "Cần ít nhất %d token; hiện có %d.", leader_count, total
@@ -733,8 +1410,7 @@ class BotManager:
         # --- Bước 1: Gửi leader vào lobby ---
         app_logger.info("BƯỚC 1: Gửi %d leader vào lobby %s...", leader_count, lobby_id)
         leaders: list[Bot] = []
-        for i in range(leader_count):
-            token = self.tokens[i]
+        for i, token in enumerate(launch_tokens[:leader_count]):
             if len(token) < 5:
                 continue
             bot = self._create_bot(token, lobby_id, is_leader=True)
@@ -749,9 +1425,9 @@ class BotManager:
 
         # --- Bước 2: Đợi leader được server bot move sang room mới ---
         app_logger.info("BƯỚC 2: Đang đợi server bot tạo room và move leader...")
-        app_logger.info("(Timeout: 3 phút)")
+        app_logger.info("(Timeout: %.0fs)", AUTO_ROOM_LEADER_TIMEOUT_SECONDS)
 
-        timeout_seconds = 180
+        timeout_seconds = int(AUTO_ROOM_LEADER_TIMEOUT_SECONDS)
         new_channel_id: int | None = None
 
         for tick in range(timeout_seconds * 2):
@@ -766,8 +1442,38 @@ class BotManager:
                 app_logger.info("... đã đợi %ds", tick // 2)
 
         if new_channel_id is None:
-            app_logger.error("TIMEOUT! Không phát hiện room mới sau 3 phút.")
-            app_logger.error("Hãy đảm bảo server bot có auto-room khi join lobby.")
+            app_logger.error(
+                "TIMEOUT! Không phát hiện room mới sau %.0fs (leader có thể đã chết hết).",
+                AUTO_ROOM_LEADER_TIMEOUT_SECONDS,
+            )
+            app_logger.warning(
+                "Hãy đảm bảo server bot có auto-room khi join lobby; "
+                "fallback: vẫn khởi động các token còn lại vào lobby."
+            )
+            # Fallback: phân phối token còn lại (sau leader) round-robin
+            # vào các channel đã cấu hình, gồm lobby ở vị trí đầu.
+            remaining_tokens = launch_tokens[leader_count:]
+            if not remaining_tokens:
+                app_logger.warning("Không còn token nào để phân phối (fallback).")
+                return
+            fallback_targets = list(
+                dict.fromkeys([lobby_id, *self.channel_ids])
+            )
+            app_logger.info(
+                "Fallback: phân phối %d token còn lại vào %s...",
+                len(remaining_tokens),
+                fallback_targets,
+            )
+            await self._launch_tokens_round_robin(
+                remaining_tokens,
+                fallback_targets,
+                delay,
+                first_index=leader_count,
+            )
+            app_logger.info(
+                "HOÀN TẤT (fallback)! Đã khởi động phần token còn lại của %d token.",
+                total,
+            )
             return
 
         app_logger.info("Phát hiện room mới: %s", new_channel_id)
@@ -786,35 +1492,22 @@ class BotManager:
         app_logger.info("Tổng room mới phát hiện: %d → %s", len(new_rooms), new_rooms)
 
         # --- Bước 3: Phân phối token còn lại vào các room mới ---
-        remaining_tokens = self.tokens[leader_count:]
+        remaining_tokens = launch_tokens[leader_count:]
         if not remaining_tokens:
             app_logger.warning("Không còn token nào để phân phối.")
             return
 
-        num_rooms = len(new_rooms)
         app_logger.info(
             "BƯỚC 3: Phân phối %d token còn lại vào %d room...",
             len(remaining_tokens),
-            num_rooms,
+            len(new_rooms),
         )
-
-        for i, token in enumerate(remaining_tokens):
-            if len(token) < 5:
-                continue
-            assigned_room = new_rooms[i % num_rooms]
-            bot = self._create_bot(token, assigned_room)
-            app_logger.info(
-                "Bot %d → Room %s", leader_count + i + 1, assigned_room
-            )
-            asyncio.create_task(self.safe_start_bot(bot, token))
-            if i < len(remaining_tokens) - 1 and delay > 0:
-                app_logger.info(
-                    "Chờ %.1fs... (%d/%d)",
-                    delay,
-                    leader_count + i + 1,
-                    total,
-                )
-                await asyncio.sleep(delay)
+        await self._launch_tokens_round_robin(
+            remaining_tokens,
+            new_rooms,
+            delay,
+            first_index=leader_count,
+        )
 
         app_logger.info("HOÀN TẤT! Đã phân phối tất cả %d token.", total)
 
@@ -895,6 +1588,88 @@ class BotManager:
             "%s stream: %d/%d bot", "Bật" if enable else "Tắt", count, len(targets)
         )
         return count
+
+    async def detect_first_emoji(
+        self, channel_id: int, message_id: int
+    ) -> tuple[str | None, str | None]:
+        """Tìm emoji đầu tiên trong tin nhắn qua các bot ready (theo thứ tự).
+
+        Thử từng bot ready: ``fetch_channel`` rồi ``fetch_message``
+        (fallback ``get_channel`` nếu channel đã cache / fetch hỏng).
+        Bot đầu tiên fetch được tin nhắn sẽ thắng.
+
+        Trả ``(emoji, None)`` khi tìm thấy emoji, ``(None, "no_emoji")``
+        khi fetch được tin nhắn nhưng không có emoji, và
+        ``(None, "fetch_failed")`` khi không bot nào fetch được tin nhắn.
+        """
+        for bot in self.bots:
+            is_ready = getattr(bot, "is_ready", None)
+            if callable(is_ready):
+                try:
+                    if not is_ready():
+                        continue
+                except Exception:
+                    continue
+
+            message = await self._fetch_message_via_bot(bot, channel_id, message_id)
+            if message is None:
+                continue
+
+            raw_content = getattr(message, "content", "") or ""
+            content = raw_content if isinstance(raw_content, str) else ""
+            emoji = extract_first_emoji(content)
+            if emoji is None:
+                return None, "no_emoji"
+            return emoji, None
+
+        return None, "fetch_failed"
+
+    @staticmethod
+    async def _fetch_message_via_bot(
+        bot: Any, channel_id: int, message_id: int
+    ) -> Any | None:
+        """Fetch tin nhắn qua một bot; trả message hoặc None nếu bot không thấy được."""
+
+        async def _maybe_await(value: Any) -> Any:
+            return await value if inspect.isawaitable(value) else value
+
+        candidates: list[Any] = []
+
+        # Ưu tiên fetch_channel; hỏng thì fallback get_channel (cache).
+        try:
+            fetched = await _maybe_await(bot.fetch_channel(channel_id))
+            if fetched is not None:
+                candidates.append(fetched)
+        except Exception as exc:
+            app_logger.warning(
+                "Bot %s fetch_channel %s thất bại: %s",
+                getattr(bot, "user", bot),
+                channel_id,
+                exc,
+            )
+
+        try:
+            cached = bot.get_channel(channel_id)
+            if cached is not None and not any(c is cached for c in candidates):
+                candidates.append(cached)
+        except Exception:
+            pass
+
+        for channel in candidates:
+            fetch_message = getattr(channel, "fetch_message", None)
+            if not callable(fetch_message):
+                continue
+            try:
+                return await _maybe_await(fetch_message(message_id))
+            except Exception as exc:
+                app_logger.warning(
+                    "Bot %s fetch_message %s trong channel %s thất bại: %s",
+                    getattr(bot, "user", bot),
+                    message_id,
+                    channel_id,
+                    exc,
+                )
+        return None
 
     async def spam_reaction(self, channel_id: int, message_id: int, emoji: str) -> int:
         """Cho toàn bộ bot ready thả reaction; trả số lần thành công."""
@@ -1066,6 +1841,7 @@ class BotManager:
             "bots_in_voice": bots_in_voice,
             "leaders": leaders,
             "channel_ids": list(self.channel_ids),
+            "tokens_health": self.get_tokens_health_summary(),
             "bots": [bot.to_dict() for bot in self.bots],
         }
 

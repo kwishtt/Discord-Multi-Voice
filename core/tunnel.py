@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import os
 import re
 import shutil
 import signal
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from core.logger import app_logger
 
@@ -17,6 +18,8 @@ DEFAULT_BINARY_PATH = "/usr/local/bin/cloudflared"
 URL_TIMEOUT_SECONDS = 25.0
 TERMINATE_TIMEOUT_SECONDS = 5.0
 URL_PATTERN = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
+
+UrlCallback = Callable[[str], Any]
 
 
 class CloudflareTunnelManager:
@@ -29,6 +32,52 @@ class CloudflareTunnelManager:
         self.is_running: bool = False
         self._drain_task: asyncio.Task[None] | None = None
         self._unavailable_warned: bool = False
+        self._url_callbacks: list[UrlCallback] = []
+        # Mỗi public URL chỉ được announce một lần duy nhất mỗi process
+        # (kể cả khi tunnel restart tình cờ lấy lại cùng URL).
+        self._announced_urls: set[str] = set()
+
+    def add_url_callback(self, callback: UrlCallback) -> None:
+        """Đăng ký callback nhận public URL mỗi khi start() lấy URL mới."""
+        if callback not in self._url_callbacks:
+            self._url_callbacks.append(callback)
+
+    def remove_url_callback(self, callback: UrlCallback) -> None:
+        """Gỡ callback URL đã đăng ký."""
+        if callback in self._url_callbacks:
+            self._url_callbacks.remove(callback)
+
+    def _notify_url_callbacks(self, url: str) -> None:
+        """Gọi callback URL (sync/async) an toàn, không làm hỏng tunnel start."""
+        for callback in list(self._url_callbacks):
+            try:
+                result = callback(url)
+            except Exception:
+                app_logger.exception(
+                    "URL callback %s gặp lỗi",
+                    getattr(callback, "__qualname__", callback),
+                )
+                continue
+            if not inspect.isawaitable(result):
+                continue
+            try:
+                task = asyncio.get_running_loop().create_task(result)  # type: ignore[arg-type]
+            except RuntimeError:
+                if inspect.iscoroutine(result):
+                    result.close()
+                app_logger.warning("Không có event loop đang chạy cho URL callback async.")
+                continue
+            task.add_done_callback(self._on_url_callback_done)
+
+    @staticmethod
+    def _on_url_callback_done(task: "asyncio.Task[Any]") -> None:
+        """Ghi nhận lỗi từ URL callback async mà không gây warning."""
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            app_logger.error("URL callback async gặp lỗi: %s", exc)
 
     def is_available(self) -> bool:
         """Kiểm tra binary cloudflared tồn tại và có thể thực thi."""
@@ -96,6 +145,12 @@ class CloudflareTunnelManager:
             self._drain_output(process), name="cloudflared-output-drain"
         )
         app_logger.info("Tunnel công khai: %s", url)
+        # Dedupe ngay tại tunnel layer: URL mới thì bắn callback dạng
+        # fire-and-forget task (async callback được tạo task riêng,
+        # webhook/DM nằm ngoài critical path, không chặn startup).
+        if url not in self._announced_urls:
+            self._announced_urls.add(url)
+            self._notify_url_callbacks(url)
         return url
 
     async def _wait_for_url(self, process: asyncio.subprocess.Process) -> str | None:
@@ -208,6 +263,7 @@ class CloudflareTunnelManager:
             "available": self.is_available(),
             "running": self.is_running,
             "public_url": self.public_url,
+            "binary_path": self.binary_path,
         }
 
 

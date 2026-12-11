@@ -1,0 +1,25 @@
+[Unit]
+Description=Discord Voice Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust these paths if the project lives somewhere other than /opt/Discord_Voice
+WorkingDirectory=/opt/Discord_Voice
+ExecStart=/opt/Discord_Voice/.venv/bin/python dashboard.py
+# Uncomment and set to the user that owns the project files if not using root
+# User=ubuntu
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/Discord_Voice
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
