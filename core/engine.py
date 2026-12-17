@@ -231,6 +231,67 @@ def extract_first_emoji(content: str) -> str | None:
     return None
 
 
+def _emoji_from_reaction(reaction: Any) -> str | None:
+    """Trả chuỗi emoji từ một reaction (dict thô hoặc Reaction object).
+
+    - dict thô: ``{'emoji': {'id': None, 'name': '💗'}, ...}`` -> ``'💗'``;
+      custom có ``id`` là chuỗi số -> ``'name:id'``.
+    - Reaction object: ``emoji`` là ``str`` (unicode) hoặc object có
+      ``.id``/``.name`` (custom).
+
+    Trả ``None`` cho reaction rỗng/malformed. Hàm thuần, không I/O.
+    """
+    if isinstance(reaction, dict):
+        emoji = reaction.get("emoji")
+        if not isinstance(emoji, dict):
+            return None
+        name = emoji.get("name")
+        if not isinstance(name, str) or not name:
+            return None
+        emoji_id = emoji.get("id")
+        return name if emoji_id is None else f"{name}:{emoji_id}"
+
+    emoji = getattr(reaction, "emoji", None)
+    if emoji is None:
+        return None
+    if isinstance(emoji, str):
+        return emoji or None
+    name = getattr(emoji, "name", None)
+    if isinstance(name, str) and name:
+        emoji_id = getattr(emoji, "id", None)
+        return name if emoji_id is None else f"{name}:{emoji_id}"
+    try:
+        text = str(emoji)
+    except Exception:
+        return None
+    return text or None
+
+
+def _extract_reaction_emojis(message: Any) -> list[str]:
+    """Emoji từ các reaction có sẵn của message, giữ thứ tự, bỏ trùng.
+
+    Hỗ trợ cả message dict thô (``message['reactions']``) lẫn Message object
+    (``message.reactions``). Hàm thuần, không I/O.
+    """
+    if isinstance(message, dict):
+        reactions = message.get("reactions") or []
+    else:
+        reactions = getattr(message, "reactions", None) or []
+    try:
+        iterator = iter(reactions)
+    except TypeError:
+        return []
+
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for reaction in iterator:
+        emoji = _emoji_from_reaction(reaction)
+        if emoji and emoji not in seen:
+            seen.add(emoji)
+            candidates.append(emoji)
+    return candidates
+
+
 # -----------------------------------------------------------------------------
 # MONKEY PATCH: Fix discord.py-self compatibility with new Discord API
 # (giữ nguyên từ self-bot.py, chỉ thay print bằng logging)
@@ -1596,7 +1657,9 @@ class BotManager:
 
         Thử từng bot ready: ``fetch_channel`` rồi ``fetch_message``
         (fallback ``get_channel`` nếu channel đã cache / fetch hỏng).
-        Bot đầu tiên fetch được tin nhắn sẽ thắng.
+        Nếu ``fetch_message`` hỏng (user token bị Discord từ chối endpoint
+        single-message bằng 403), fallback sang history-around qua
+        ``_fetch_message_via_bot``. Bot đầu tiên fetch được tin nhắn sẽ thắng.
 
         Trả ``(emoji, None)`` khi tìm thấy emoji, ``(None, "no_emoji")``
         khi fetch được tin nhắn nhưng không có emoji, và
@@ -1615,12 +1678,23 @@ class BotManager:
             if message is None:
                 continue
 
-            raw_content = getattr(message, "content", "") or ""
+            # Fallback history-around trả dict thô ({'id': ..., 'content': ...});
+            # fetch_message trả Message object. Hỗ trợ cả hai.
+            if isinstance(message, dict):
+                raw_content = message.get("content", "") or ""
+            else:
+                raw_content = getattr(message, "content", "") or ""
             content = raw_content if isinstance(raw_content, str) else ""
-            emoji = extract_first_emoji(content)
-            if emoji is None:
+
+            # Ưu tiên emoji từ các reaction có sẵn trên message (theo thứ tự
+            # Discord trả về), rồi mới fallback sang emoji trong nội dung text.
+            candidates = _extract_reaction_emojis(message)
+            text_emoji = extract_first_emoji(content)
+            if text_emoji is not None:
+                candidates.append(text_emoji)
+            if not candidates:
                 return None, "no_emoji"
-            return emoji, None
+            return candidates[0], None
 
         return None, "fetch_failed"
 
@@ -1628,10 +1702,42 @@ class BotManager:
     async def _fetch_message_via_bot(
         bot: Any, channel_id: int, message_id: int
     ) -> Any | None:
-        """Fetch tin nhắn qua một bot; trả message hoặc None nếu bot không thấy được."""
+        """Fetch tin nhắn qua một bot; trả message hoặc None nếu bot không thấy được.
+
+        Thử ``fetch_message`` trước (hợp lệ với bot token). Với user token,
+        endpoint single-message trả 403 nên fallback sang history-around:
+        raw ``bot.http.get_message_history``/``logs_from`` (dict thô), rồi
+        ``channel.history`` nếu raw HTTP không có sẵn.
+        """
 
         async def _maybe_await(value: Any) -> Any:
             return await value if inspect.isawaitable(value) else value
+
+        def _is_target(candidate_message: Any) -> bool:
+            if isinstance(candidate_message, dict):
+                raw_id = candidate_message.get("id")
+            else:
+                raw_id = getattr(candidate_message, "id", None)
+            if raw_id is None:
+                return False
+            try:
+                return int(raw_id) == int(message_id)
+            except (TypeError, ValueError):
+                return str(raw_id) == str(message_id)
+
+        def _find_target(messages: Any) -> Any | None:
+            if messages is None:
+                return None
+            if isinstance(messages, dict):
+                return messages if _is_target(messages) else None
+            try:
+                iterator = iter(messages)
+            except TypeError:
+                return None
+            for candidate_message in iterator:
+                if _is_target(candidate_message):
+                    return candidate_message
+            return None
 
         candidates: list[Any] = []
 
@@ -1664,6 +1770,94 @@ class BotManager:
             except Exception as exc:
                 app_logger.warning(
                     "Bot %s fetch_message %s trong channel %s thất bại: %s",
+                    getattr(bot, "user", bot),
+                    message_id,
+                    channel_id,
+                    exc,
+                )
+
+        # Fallback history-around (một lần cho mỗi bot, không phụ thuộc
+        # candidate): endpoint history dùng được với cả user token.
+        # discord.py-self cài sẵn không có get_message_history; raw HTTP
+        # tương đương của nó là logs_from(channel_id, limit, around=...)
+        # -> GET /channels/{id}/messages?around=...&limit=... (dict thô).
+        # Ưu tiên get_message_history nếu có, không thì logs_from.
+        http = getattr(bot, "http", None)
+        raw_history_succeeded = False
+        if http is not None:
+            get_message_history = getattr(http, "get_message_history", None)
+            logs_from = (
+                None
+                if callable(get_message_history)
+                else getattr(http, "logs_from", None)
+            )
+            raw_call: Any = None
+            if callable(get_message_history):
+                raw_call = lambda: get_message_history(  # noqa: E731
+                    channel_id, around=message_id, limit=10
+                )
+            elif callable(logs_from):
+                raw_call = lambda: logs_from(  # noqa: E731
+                    channel_id, limit=10, around=message_id
+                )
+            if raw_call is not None:
+                try:
+                    messages = await _maybe_await(raw_call())
+                    found: Any = None
+                    if hasattr(messages, "__aiter__"):
+                        raw_history_succeeded = True
+                        async for candidate_message in messages:
+                            if _is_target(candidate_message):
+                                found = candidate_message
+                                break
+                    else:
+                        found = _find_target(messages)
+                        if isinstance(messages, (dict, list, tuple)):
+                            raw_history_succeeded = True
+                    if found is not None:
+                        return found
+                except Exception as exc:
+                    app_logger.warning(
+                        "Bot %s history-around tin nhắn %s trong channel %s thất bại: %s",
+                        getattr(bot, "user", bot),
+                        message_id,
+                        channel_id,
+                        exc,
+                    )
+
+        if raw_history_succeeded:
+            # History chạy được nhưng cửa sổ quanh message_id không chứa
+            # tin nhắn (vd tin quá cũ): coi như bot này không fetch được.
+            app_logger.debug(
+                "Bot %s history-around không chứa tin nhắn %s trong channel %s.",
+                getattr(bot, "user", bot),
+                message_id,
+                channel_id,
+            )
+            return None
+
+        # Raw HTTP không có sẵn/hỏng: thử channel.history(around=...).
+        for channel in candidates:
+            history = getattr(channel, "history", None)
+            if not callable(history):
+                continue
+            try:
+                history_result = history(around=message_id, limit=10)
+                if inspect.isawaitable(history_result):
+                    history_result = await history_result
+                found = None
+                if hasattr(history_result, "__aiter__"):
+                    async for candidate_message in history_result:
+                        if _is_target(candidate_message):
+                            found = candidate_message
+                            break
+                else:
+                    found = _find_target(history_result)
+                if found is not None:
+                    return found
+            except Exception as exc:
+                app_logger.warning(
+                    "Bot %s history tin nhắn %s trong channel %s thất bại: %s",
                     getattr(bot, "user", bot),
                     message_id,
                     channel_id,
