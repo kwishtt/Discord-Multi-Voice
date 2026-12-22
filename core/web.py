@@ -295,6 +295,37 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 .empty{color:var(--text-muted);text-align:center;padding:26px 12px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px;}
 .empty .ico{width:26px;height:26px;color:var(--text-faint);}
 
+/* ---------- Batch selection & Inspector ---------- */
+.batch-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border);}
+.batch-toolbar .btn-sm{min-height:30px;}
+.batch-count{display:inline-flex;align-items:center;gap:6px;margin-left:auto;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;color:var(--text-faint);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;}
+.batch-count.has-selection{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
+.bot-select{width:16px;height:16px;flex:0 0 auto;margin:0;accent-color:var(--accent);cursor:pointer;}
+.bot-card.selected{border-color:var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--surface-2) 72px);}
+.bot-card.is-inspected{box-shadow:0 0 0 1px var(--accent),0 6px 18px rgba(88,101,242,.16);}
+.bot-inspect{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer;border-radius:8px;transition:background .15s;}
+.bot-inspect:hover .bot-name{color:var(--accent);}
+.bot-inspect:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.inspector-panel{position:relative;overflow:hidden;}
+.inspector-panel::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),transparent);}
+.inspector-body{display:grid;gap:12px;}
+.inspector-empty{min-height:150px;justify-content:center;}
+.inspector-head{display:flex;align-items:center;gap:12px;}
+.inspector-avatar{width:52px;height:52px;}
+.inspector-identity{min-width:0;flex:1;}
+.inspector-name{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.inspector-key{color:var(--text-faint);font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.inspector-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.inspector-metric{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0;}
+.inspector-error{display:flex;align-items:flex-start;gap:8px;color:var(--red);font-size:11.5px;background:rgba(242,63,67,.08);border:1px solid rgba(242,63,67,.35);border-radius:8px;padding:8px 10px;word-break:break-word;}
+.inspector-error .ico{width:14px;height:14px;margin-top:1px;}
+.inspector-section-title{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text-faint);padding-top:10px;border-top:1px solid var(--border);}
+.inspector-fields{display:grid;gap:2px;}
+.inspector-field{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid rgba(63,65,71,.45);font-size:12px;}
+.inspector-field:last-child{border-bottom:none;}
+.inspector-label{color:var(--text-faint);font-weight:600;}
+.inspector-value{color:var(--text);min-width:0;overflow-wrap:anywhere;}
+
 /* ---------- Controls ---------- */
 .control-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px;}
 .control-row:last-child{margin-bottom:0;}
@@ -449,6 +480,7 @@ input.invalid{border-color:var(--red) !important;}
   .bulk-grid{grid-template-columns:repeat(2,1fr);}
   .tab-btn{flex:1 0 auto;min-height:44px;padding:8px 10px;font-size:12.5px;}
   .toast-container{top:auto;bottom:16px;right:10px;left:10px;width:auto;}
+  .inspector-field{grid-template-columns:96px minmax(0,1fr);}
 }
 </style>
 </head>
@@ -597,6 +629,11 @@ input.invalid{border-color:var(--red) !important;}
           <h2 data-i18n="bots_title">Bots</h2>
           <span class="count" id="bots-count">0</span>
         </div>
+        <div class="batch-toolbar" id="batch-toolbar">
+          <button id="select-all-btn" class="btn btn-sm" type="button" data-i18n="btn_select_all">Select all</button>
+          <button id="clear-selection-btn" class="btn btn-sm" type="button" data-i18n="btn_clear_selection">Clear selection</button>
+          <span class="batch-count" id="selected-count">0</span>
+        </div>
         <div id="bots-grid" class="bots-grid"></div>
         <div id="bot-empty" class="empty">
           <span class="ico" data-icon="server"></span>
@@ -605,6 +642,16 @@ input.invalid{border-color:var(--red) !important;}
       </section>
 
       <aside class="side-col">
+        <section class="panel inspector-panel" id="inspector-panel">
+          <div class="panel-head">
+            <h2 data-i18n="inspector_title">Account Inspector</h2>
+            <button id="inspector-close" class="icon-btn" type="button" data-i18n-title="inspector_close" aria-label="Close inspector">
+              <span class="ico" data-icon="close"></span>
+            </button>
+          </div>
+          <div id="inspector-body" class="inspector-body"></div>
+        </section>
+
         <section class="panel">
           <div class="panel-head"><h2 data-i18n="controls_title">Controls</h2></div>
           <div class="control-row mode-row">
@@ -936,6 +983,7 @@ input.invalid{border-color:var(--red) !important;}
     refresh: svg('<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'),
     download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
     plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+    close: svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
     power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>')
   };
   var FLAGS = {
@@ -972,6 +1020,16 @@ input.invalid{border-color:var(--red) !important;}
       title_copy_tunnel: 'Copy tunnel URL', btn_copy: 'Copy', title_logout: 'Logout', btn_logout: 'Logout',
       stat_total: 'Total Bots', stat_online: 'Online', stat_in_voice: 'In Voice', stat_errors: 'Errors',
       bots_title: 'Bots', no_bots: 'No bots yet',
+      btn_select_all: 'Select all', btn_clear_selection: 'Clear selection',
+      selected_count: 'Selected {n} nick(s)',
+      title_toggle_select: 'Select account', title_inspect: 'View account details',
+      inspector_title: 'Account Inspector', inspector_close: 'Close inspector',
+      inspector_empty: 'Select an account to view details', inspector_profile: 'Profile',
+      inspector_ping: 'Ping', inspector_channel: 'Channel', inspector_guild: 'Server',
+      inspector_field_account: 'Account key', inspector_field_username: 'Username',
+      inspector_field_display_name: 'Display name', inspector_field_global_name: 'Global name',
+      inspector_field_bio: 'Bio', inspector_field_status: 'Status',
+      inspector_field_custom_status: 'Custom status', inspector_field_nickname: 'Nickname',
       tab_control: 'Control', tab_tokens: 'Tokens', tab_log: 'Log', tab_settings: 'Settings',
       controls_title: 'Controls',
       lbl_mode: 'Mode', opt_normal: 'Normal', opt_auto_room: 'Auto-Room',
@@ -1118,6 +1176,16 @@ input.invalid{border-color:var(--red) !important;}
       title_copy_tunnel: 'Copy URL tunnel', btn_copy: 'Copy', title_logout: 'Đăng xuất', btn_logout: 'Đăng xuất',
       stat_total: 'Tổng số Bot', stat_online: 'Online', stat_in_voice: 'Trong Voice', stat_errors: 'Lỗi',
       bots_title: 'Bot', no_bots: 'Chưa có bot nào',
+      btn_select_all: 'Chọn tất cả', btn_clear_selection: 'Bỏ chọn',
+      selected_count: 'Đã chọn {n} nick',
+      title_toggle_select: 'Chọn tài khoản', title_inspect: 'Xem chi tiết tài khoản',
+      inspector_title: 'Thông tin tài khoản', inspector_close: 'Đóng thông tin',
+      inspector_empty: 'Chọn một nick để xem chi tiết', inspector_profile: 'Hồ sơ',
+      inspector_ping: 'Ping', inspector_channel: 'Kênh', inspector_guild: 'Server',
+      inspector_field_account: 'Mã tài khoản', inspector_field_username: 'Tên đăng nhập',
+      inspector_field_display_name: 'Tên hiển thị', inspector_field_global_name: 'Tên toàn cục',
+      inspector_field_bio: 'Tiểu sử', inspector_field_status: 'Trạng thái',
+      inspector_field_custom_status: 'Trạng thái tùy chỉnh', inspector_field_nickname: 'Nickname',
       tab_control: 'Điều khiển', tab_tokens: 'Token', tab_log: 'Nhật ký', tab_settings: 'Cài đặt',
       controls_title: 'Điều khiển',
       lbl_mode: 'Chế độ', opt_normal: 'Normal', opt_auto_room: 'Auto-Room',
@@ -1279,6 +1347,8 @@ input.invalid{border-color:var(--red) !important;}
   var startBtn = $('start-btn'), stopBtn = $('stop-btn');
   var renameInput = $('rename-input'), renameAllBtn = $('rename-all-btn');
   var botsGrid = $('bots-grid'), botsCount = $('bots-count'), botEmpty = $('bot-empty');
+  var selectAllBtn = $('select-all-btn'), clearSelectionBtn = $('clear-selection-btn'), selectedCount = $('selected-count');
+  var inspectorPanel = $('inspector-panel'), inspectorBody = $('inspector-body'), inspectorClose = $('inspector-close');
   var logConsole = $('log-console'), clearLogsBtn = $('clear-logs');
   var tokenHead = $('token-head'), tokenBody = $('token-body'), tokenTextarea = $('token-textarea');
   var saveTokensBtn = $('save-tokens'), tokenCount = $('token-count');
@@ -1318,6 +1388,9 @@ input.invalid{border-color:var(--red) !important;}
   var ws = null, wsRetryTimer = null, authFailed = false;
   var baseUptime = 0, baseUptimeStamp = Date.now();
   var lastSummary = null, lastTokenCount = 0, loginErrorKey = '';
+  var lastBots = [];
+  var selectedAccounts = new Set();
+  var inspectorAccountKey = null;
   var moveBotId = '', chatBotId = '';
   var lastHealth = null;
   var lastTokenItems = [];
@@ -1407,6 +1480,8 @@ input.invalid{border-color:var(--red) !important;}
     renderTokenRows();
     renderNonValidGroup();
     renderWebhookStatus();
+    updateSelectionVisuals();
+    renderInspector();
   }
   document.addEventListener('click', function(event){
     var btn = event.target.closest('.lang-btn');
@@ -1612,13 +1687,24 @@ input.invalid{border-color:var(--red) !important;}
     baseUptime = summary.uptime_seconds || 0;
     baseUptimeStamp = Date.now();
 
-    renderBots(bots);
+    renderBotList(bots);
+    renderInspector();
   }
   function statusOf(bot){
     if (bot.error) { return {label: t('status_error'), cls: 'badge-error'}; }
     if (bot.is_in_voice) { return {label: t('status_voice'), cls: 'badge-voice'}; }
     if (bot.ready) { return {label: t('status_ready'), cls: 'badge-ready'}; }
     return {label: t('status_connecting'), cls: 'badge-connecting'};
+  }
+  function statusBadge(bot){
+    var st = statusOf(bot);
+    return '<span class="badge ' + st.cls + '"><span class="dot"><svg viewBox="0 0 10 10" width="8" height="8"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg></span>' + esc(st.label) + '</span>';
+  }
+  function accountKeyOf(bot){
+    return String(bot && (bot.account_key || bot.id || bot.token_masked) || '');
+  }
+  function shortAccountKey(key){
+    return key.length > 12 ? key.slice(0, 12) + '…' : key;
   }
   function toggleButton(bot, field, active, iconName, labelKey){
     return '<button class="toggle-btn' + (active ? ' on' : '') + '" type="button"'
@@ -1637,21 +1723,32 @@ input.invalid{border-color:var(--red) !important;}
       + icon(iconName) + '<span>' + esc(t(labelKey)) + '</span></button>';
   }
   function botCard(bot){
-    var st = statusOf(bot);
     var user = bot.user || {};
-    var name = user.display_name || user.username || t('msg_not_logged_in');
-    var avatar = user.avatar_url
-      ? '<img class="avatar" src="' + esc(user.avatar_url) + '" alt="">'
+    var profile = bot.profile && typeof bot.profile === 'object' ? bot.profile : {};
+    var name = profile.display_name || user.display_name || user.username || t('msg_not_logged_in');
+    var avatarUrl = profile.avatar_url || user.avatar_url;
+    var avatar = avatarUrl
+      ? '<img class="avatar" src="' + esc(avatarUrl) + '" alt="">'
       : '<span class="avatar avatar-fallback">' + icon('user') + '</span>';
     var ping = (typeof bot.latency_ms === 'number' && bot.latency_ms >= 0) ? bot.latency_ms + ' ms' : '—';
     var error = bot.error
       ? '<div class="bot-error" title="' + esc(bot.error) + '">' + esc(bot.error) + '</div>'
       : '';
-    return '<article class="bot-card" data-bot-id="' + esc(bot.id || bot.token_masked) + '">'
-      + '<div class="bot-top">' + avatar
+    var key = accountKeyOf(bot);
+    var inspected = inspectorAccountKey !== null && key && key === inspectorAccountKey;
+    return '<article class="bot-card' + (selectedAccounts.has(key) ? ' selected' : '') + (inspected ? ' is-inspected' : '') + '"'
+      + ' data-bot-id="' + esc(bot.id || bot.token_masked) + '"'
+      + ' data-account-key="' + esc(key) + '">'
+      + '<div class="bot-top">'
+      + '<input type="checkbox" class="bot-select" data-account-key="' + esc(key) + '"'
+      + ' title="' + esc(t('title_toggle_select')) + '" aria-label="' + esc(t('title_toggle_select')) + '"'
+      + (selectedAccounts.has(key) ? ' checked' : '') + '>'
+      + '<div class="bot-inspect" role="button" tabindex="0" data-inspect="1" data-account-key="' + esc(key) + '"'
+      + ' title="' + esc(t('title_inspect')) + '" aria-label="' + esc(t('title_inspect')) + '"'
+      + ' aria-pressed="' + (inspected ? 'true' : 'false') + '">' + avatar
       + '<div class="bot-id"><div class="bot-name">' + esc(name) + '</div>'
-      + '<div class="bot-token">' + esc(bot.token_masked) + '</div></div>'
-      + '<span class="badge ' + st.cls + '"><span class="dot"><svg viewBox="0 0 10 10" width="8" height="8"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg></span>' + esc(st.label) + '</span>'
+      + '<div class="bot-token">' + esc(bot.token_masked) + '</div></div></div>'
+      + statusBadge(bot)
       + '</div>'
       + '<div class="bot-details">'
       + '<span title="Ping">' + icon('activity') + esc(ping) + '</span>'
@@ -1670,15 +1767,102 @@ input.invalid{border-color:var(--red) !important;}
       + actionButton(bot, 'chat', 'message', 'btn_chat')
       + '</div></article>';
   }
-  function renderBots(bots){
-    botsCount.textContent = bots.length;
-    if (!bots.length) {
+  function updateSelectionVisuals(){
+    var cards = botsGrid.querySelectorAll('.bot-card');
+    Array.prototype.forEach.call(cards, function(card){
+      var key = card.getAttribute('data-account-key') || card.getAttribute('data-bot-id') || '';
+      var isSelected = !!key && selectedAccounts.has(key);
+      var isInspected = inspectorAccountKey !== null && !!key && key === inspectorAccountKey;
+      card.classList.toggle('selected', isSelected);
+      card.classList.toggle('is-inspected', isInspected);
+      var box = card.querySelector('.bot-select');
+      if (box) { box.checked = isSelected; }
+      var inspect = card.querySelector('.bot-inspect');
+      if (inspect) { inspect.setAttribute('aria-pressed', isInspected ? 'true' : 'false'); }
+    });
+    if (selectAllBtn) { selectAllBtn.disabled = !lastBots.length; }
+    if (clearSelectionBtn) { clearSelectionBtn.disabled = selectedAccounts.size === 0; }
+    if (selectedCount) {
+      selectedCount.textContent = t('selected_count').replace('{n}', selectedAccounts.size);
+      selectedCount.classList.toggle('has-selection', selectedAccounts.size > 0);
+    }
+  }
+  function renderBotList(bots){
+    lastBots = Array.isArray(bots) ? bots : [];
+    botsCount.textContent = lastBots.length;
+    var visibleKeys = {};
+    lastBots.forEach(function(bot){
+      var key = accountKeyOf(bot);
+      if (key) { visibleKeys[key] = true; }
+    });
+    selectedAccounts.forEach(function(key){
+      if (!visibleKeys[key]) { selectedAccounts.delete(key); }
+    });
+    if (!lastBots.length) {
       botsGrid.innerHTML = '';
       botEmpty.classList.remove('hidden');
+      updateSelectionVisuals();
       return;
     }
     botEmpty.classList.add('hidden');
-    botsGrid.innerHTML = bots.map(botCard).join('');
+    botsGrid.innerHTML = lastBots.map(botCard).join('');
+    updateSelectionVisuals();
+  }
+  function inspectorField(labelKey, value){
+    var text = (value === null || value === undefined || String(value).trim() === '') ? '—' : String(value);
+    return '<div class="inspector-field"><span class="inspector-label">' + esc(t(labelKey)) + '</span>'
+      + '<span class="inspector-value">' + esc(text) + '</span></div>';
+  }
+  function renderInspector(){
+    if (!inspectorBody) { return; }
+    var bot = null;
+    if (inspectorAccountKey) {
+      for (var i = 0; i < lastBots.length; i++) {
+        if (accountKeyOf(lastBots[i]) === inspectorAccountKey) { bot = lastBots[i]; break; }
+      }
+    }
+    if (!bot) {
+      inspectorAccountKey = null;
+      inspectorBody.innerHTML = '<div class="empty inspector-empty">' + icon('user')
+        + '<span>' + esc(t('inspector_empty')) + '</span></div>';
+      return;
+    }
+    var user = bot.user && typeof bot.user === 'object' ? bot.user : {};
+    var profile = bot.profile && typeof bot.profile === 'object' ? bot.profile : {};
+    var name = profile.display_name || user.display_name || profile.global_name || user.global_name
+      || profile.username || user.username || t('msg_not_logged_in');
+    var avatarUrl = profile.avatar_url || user.avatar_url;
+    var avatar = avatarUrl
+      ? '<img class="avatar inspector-avatar" src="' + esc(avatarUrl) + '" alt="">'
+      : '<span class="avatar avatar-fallback inspector-avatar">' + icon('user') + '</span>';
+    var ping = (typeof bot.latency_ms === 'number' && bot.latency_ms >= 0) ? bot.latency_ms + ' ms' : '—';
+    var key = accountKeyOf(bot);
+    var shortKey = shortAccountKey(key);
+    var errorHtml = bot.error
+      ? '<div class="inspector-error">' + icon('alert') + '<span>' + esc(bot.error) + '</span></div>'
+      : '';
+    inspectorBody.innerHTML = '<div class="inspector-head">' + avatar
+      + '<div class="inspector-identity"><div class="inspector-name">' + esc(name) + '</div>'
+      + '<div class="inspector-key mono" title="' + esc(key) + '">' + esc(shortKey) + '</div></div>'
+      + statusBadge(bot)
+      + '</div>'
+      + '<div class="inspector-metrics">'
+      + '<div class="inspector-metric"><span class="inspector-label">' + esc(t('inspector_ping')) + '</span><span class="inspector-value">' + esc(ping) + '</span></div>'
+      + '<div class="inspector-metric"><span class="inspector-label">' + esc(t('inspector_channel')) + '</span><span class="inspector-value">' + esc(bot.channel_name || '—') + '</span></div>'
+      + '<div class="inspector-metric"><span class="inspector-label">' + esc(t('inspector_guild')) + '</span><span class="inspector-value">' + esc(bot.guild_name || '—') + '</span></div>'
+      + '</div>'
+      + errorHtml
+      + '<div class="inspector-section-title">' + esc(t('inspector_profile')) + '</div>'
+      + '<div class="inspector-fields">'
+      + inspectorField('inspector_field_account', shortKey)
+      + inspectorField('inspector_field_username', profile.username || user.username)
+      + inspectorField('inspector_field_display_name', profile.display_name || user.display_name)
+      + inspectorField('inspector_field_global_name', profile.global_name)
+      + inspectorField('inspector_field_bio', profile.bio)
+      + inspectorField('inspector_field_status', profile.status)
+      + inspectorField('inspector_field_custom_status', profile.custom_status)
+      + inspectorField('inspector_field_nickname', profile.nickname)
+      + '</div>';
   }
   function renderTunnel(status){
     var url = status.public_url || '';
@@ -1692,7 +1876,7 @@ input.invalid{border-color:var(--red) !important;}
     api('/api/status', 'GET').then(function(data){
       if (data) {
         renderTunnel(data);
-        if (data.tokens_health) { renderTokensHealth(data.tokens_health); }
+        renderSummary(data);
       }
     });
     refreshSystemStatus();
@@ -1763,6 +1947,11 @@ input.invalid{border-color:var(--red) !important;}
       runToggle(payload, button.textContent.trim());
     });
   });
+  function setInspectorTarget(key){
+    inspectorAccountKey = key || null;
+    renderInspector();
+    updateSelectionVisuals();
+  }
   botsGrid.addEventListener('click', function(event){
     var actionBtn = event.target.closest('[data-action]');
     if (actionBtn) {
@@ -1773,17 +1962,57 @@ input.invalid{border-color:var(--red) !important;}
       return;
     }
     var button = event.target.closest('.toggle-btn');
-    if (!button) { return; }
-    var field = button.getAttribute('data-field');
-    var labelKeys = {mute: 'lbl_mic', deaf: 'lbl_deaf', video: 'lbl_cam', stream: 'lbl_stream'};
-    var fieldLabel = t(labelKeys[field] || 'lbl_cam');
-    var payload = {bot_id: button.getAttribute('data-bot-id')};
-    payload[field] = button.getAttribute('data-value') === 'true';
-    api('/api/toggle', 'POST', payload).then(function(data){
-      if (!data) { toast(t('err_request_failed'), 'error'); return; }
-      if (data.affected === 0) { toast(t('msg_no_bots'), 'error'); }
-      else { toast(t('msg_sent_command').replace('{action}', fieldLabel).replace('{n}', data.affected), 'success'); }
+    if (button) {
+      var field = button.getAttribute('data-field');
+      var labelKeys = {mute: 'lbl_mic', deaf: 'lbl_deaf', video: 'lbl_cam', stream: 'lbl_stream'};
+      var fieldLabel = t(labelKeys[field] || 'lbl_cam');
+      var payload = {bot_id: button.getAttribute('data-bot-id')};
+      payload[field] = button.getAttribute('data-value') === 'true';
+      api('/api/toggle', 'POST', payload).then(function(data){
+        if (!data) { toast(t('err_request_failed'), 'error'); return; }
+        if (data.affected === 0) { toast(t('msg_no_bots'), 'error'); }
+        else { toast(t('msg_sent_command').replace('{action}', fieldLabel).replace('{n}', data.affected), 'success'); }
+      });
+      return;
+    }
+    if (event.target.closest('.bot-select')) { return; }
+    var inspect = event.target.closest('.bot-inspect');
+    if (inspect) {
+      var card = inspect.closest('.bot-card');
+      var key = inspect.getAttribute('data-account-key') || (card && card.getAttribute('data-account-key'));
+      setInspectorTarget(key);
+    }
+  });
+  botsGrid.addEventListener('keydown', function(event){
+    if (event.key !== 'Enter' && event.key !== ' ') { return; }
+    var inspect = event.target.closest && event.target.closest('.bot-inspect');
+    if (!inspect) { return; }
+    event.preventDefault();
+    var card = inspect.closest('.bot-card');
+    setInspectorTarget(inspect.getAttribute('data-account-key') || (card && card.getAttribute('data-account-key')));
+  });
+  botsGrid.addEventListener('change', function(event){
+    var box = event.target.closest && event.target.closest('.bot-select');
+    if (!box) { return; }
+    var key = box.getAttribute('data-account-key');
+    if (!key) { return; }
+    if (box.checked) { selectedAccounts.add(key); }
+    else { selectedAccounts.delete(key); }
+    updateSelectionVisuals();
+  });
+  selectAllBtn.addEventListener('click', function(){
+    lastBots.forEach(function(bot){
+      var key = accountKeyOf(bot);
+      if (key) { selectedAccounts.add(key); }
     });
+    updateSelectionVisuals();
+  });
+  clearSelectionBtn.addEventListener('click', function(){
+    selectedAccounts.clear();
+    updateSelectionVisuals();
+  });
+  inspectorClose.addEventListener('click', function(){
+    setInspectorTarget(null);
   });
   startBtn.addEventListener('click', function(){
     var ids = channelIdsInput.value.split(/[\s,]+/).filter(Boolean);

@@ -364,6 +364,27 @@ def _on_async_callback_done(task: "asyncio.Task[Any]") -> None:
         app_logger.error("Callback async gặp lỗi: %s", exc)
 
 
+def _plain_profile_value(value: Any) -> str | dict[str, Any] | None:
+    """Chỉ giữ lại giá trị đơn giản (str hoặc dict phẳng) cho snapshot profile."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        simple_types = (str, int, float, bool, type(None))
+        if all(
+            isinstance(k, str) and isinstance(v, simple_types)
+            for k, v in value.items()
+        ):
+            return dict(value)
+        return None
+    for attr in ("name", "text"):
+        name = getattr(value, attr, None)
+        if isinstance(name, str):
+            return name
+    return None
+
+
 class Bot(discord.Client):
     """Client riêng cho từng token, quản lý kết nối voice và state cho API."""
 
@@ -413,6 +434,20 @@ class Bot(discord.Client):
         return f"tok-{digest}"
 
     @property
+    def account_key(self) -> str:
+        """Định danh ổn định của tài khoản theo token (không đổi sau khi login).
+
+        Khác với ``bot_id`` (đổi từ ``tok-...`` sang Discord user ID sau login),
+        ``account_key`` luôn là ``acct-`` + 16 ký tự đầu của SHA-256(token);
+        không bao giờ trả token thô.
+        """
+        token = getattr(self, "token_str", "") or ""
+        if not isinstance(token, str):
+            token = str(token)
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+        return f"acct-{digest}"
+
+    @property
     def is_in_voice(self) -> bool:
         """Bot có đang ở trong một voice channel hay không."""
         return self._current_voice_channel() is not None
@@ -442,6 +477,90 @@ class Bot(discord.Client):
             if voice is not None and voice.channel is not None:
                 return voice.channel
         return None
+
+    def _profile_snapshot(self, guild: Any = None) -> dict[str, Any]:
+        """Snapshot profile chỉ đọc từ object Discord đã cache (KHÔNG gọi mạng).
+
+        Mọi truy cập đều dùng ``getattr`` phòng thủ để stub/mock hoặc object
+        chưa đầy đủ không bao giờ làm crash ``to_dict()``. Không thực hiện HTTP,
+        không thay đổi gateway/presence/profile.
+        """
+        snapshot: dict[str, Any] = {
+            "username": None,
+            "display_name": None,
+            "global_name": None,
+            "avatar_url": None,
+            "bio": None,
+            "status": None,
+            "custom_status": None,
+            "nickname": None,
+        }
+        user = getattr(self, "user", None)
+        if user is None:
+            return snapshot
+
+        snapshot["username"] = getattr(user, "name", None)
+        snapshot["global_name"] = getattr(user, "global_name", None)
+        snapshot["bio"] = getattr(user, "bio", None)
+
+        display_avatar = getattr(user, "display_avatar", None)
+        avatar_url = getattr(display_avatar, "url", None)
+        snapshot["avatar_url"] = str(avatar_url) if avatar_url is not None else None
+
+        raw_status = getattr(user, "status", None)
+        if raw_status is not None:
+            name = getattr(raw_status, "name", None)
+            snapshot["status"] = str(name) if isinstance(name, str) else str(raw_status)
+
+        snapshot["custom_status"] = _plain_profile_value(
+            getattr(user, "custom_status", None)
+        )
+
+        # Guild/Display name: ưu tiên guild đã biết, sau đó đọc cache trong bộ nhớ.
+        if guild is None:
+            voice_channel = None
+            current_voice = getattr(self, "_current_voice_channel", None)
+            if callable(current_voice):
+                try:
+                    voice_channel = current_voice()
+                except Exception:
+                    voice_channel = None
+            if voice_channel is not None:
+                guild = getattr(voice_channel, "guild", None)
+            if guild is None:
+                get_channel = getattr(self, "get_channel", None)
+                target_id = getattr(self, "target_channel_id", None)
+                if callable(get_channel) and target_id is not None:
+                    try:
+                        guild = getattr(get_channel(target_id), "guild", None)
+                    except Exception:
+                        guild = None
+            if guild is None:
+                try:
+                    for cached_guild in getattr(self, "guilds", ()) or ():
+                        if getattr(cached_guild, "me", None) is not None:
+                            guild = cached_guild
+                            break
+                except TypeError:
+                    guild = None
+
+        if guild is not None:
+            me = getattr(guild, "me", None)
+            if me is not None:
+                nick = getattr(me, "nick", None)
+                if isinstance(nick, str):
+                    snapshot["nickname"] = nick
+                guild_display_name = getattr(me, "display_name", None)
+                if isinstance(guild_display_name, str):
+                    snapshot["display_name"] = guild_display_name
+
+        if snapshot["display_name"] is None:
+            display_name = getattr(user, "display_name", None)
+            if display_name is None:
+                display_name = snapshot["global_name"] or snapshot["username"]
+            snapshot["display_name"] = display_name
+
+        return snapshot
 
     def to_dict(self) -> BotState:
         """Trả toàn bộ state của bot theo schema dùng cho dashboard/API."""
@@ -495,6 +614,8 @@ class Bot(discord.Client):
             "latency_ms": self.latency_ms,
             "uptime_seconds": self.uptime_seconds,
             "user": user_info,
+            "account_key": self.account_key,
+            "profile": self._profile_snapshot(guild),
         }
 
     def notify_state_change(self) -> None:
@@ -732,7 +853,6 @@ class Bot(discord.Client):
                         "type": "guild",
                         "guild_id": str(guild.id),
                         "channel_id": str(channel.id),
-                        "preferred_region": None,
                     },
                 }
             )

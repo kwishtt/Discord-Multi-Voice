@@ -1,4 +1,4 @@
-discord.py-self
+discord.py-self==2.1.0
 colorama
 PyNaCl
 audioop-lts; python_version >= "3.13"
