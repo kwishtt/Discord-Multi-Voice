@@ -325,6 +325,17 @@ label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted);font-si
 .inspector-field:last-child{border-bottom:none;}
 .inspector-label{color:var(--text-faint);font-weight:600;}
 .inspector-value{color:var(--text);min-width:0;overflow-wrap:anywhere;}
+/* ---------- Inspector profile editor ---------- */
+.edit-profile{display:grid;gap:12px;padding-top:2px;}
+.edit-row{display:grid;gap:6px;}
+.edit-avatar-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.edit-avatar-preview{width:44px;height:44px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);background:var(--surface-2);flex:0 0 auto;}
+.edit-file-btn{display:inline-flex;flex-direction:row;align-items:center;gap:6px;position:relative;overflow:hidden;flex:1;min-width:110px;cursor:pointer;margin:0;}
+.edit-file-btn input[type="file"]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
+.edit-row textarea{width:100%;min-height:66px;resize:vertical;}
+.edit-row select,.edit-row input[type="text"]{width:100%;}
+.edit-save-row{display:flex;justify-content:flex-end;}
+.edit-save-btn{min-width:124px;}
 
 /* ---------- Controls ---------- */
 .control-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px;}
@@ -1158,7 +1169,29 @@ input.invalid{border-color:var(--red) !important;}
       token_quickadd_hint: 'Paste tokens here (one per line). They are merged into the current list when you add or save.',
       btn_add_quick_tokens: 'Add to list',
       msg_tokens_added: 'Added {n} token(s) to the list.',
-      err_quickadd_empty: 'Paste at least one token into the quick-add box.'
+      err_quickadd_empty: 'Paste at least one token into the quick-add box.',
+      edit_profile_title: 'Edit profile',
+      edit_avatar_label: 'Avatar',
+      btn_choose_image: 'Choose image',
+      btn_save_avatar: 'Save avatar',
+      btn_save_bio: 'Save bio',
+      btn_save_status: 'Save status',
+      ph_custom_status: 'Custom status (optional)',
+      status_online: 'Online', status_idle: 'Idle',
+      status_dnd: 'Do Not Disturb', status_invisible: 'Invisible',
+      saving_label: 'Saving…',
+      err_avatar_no_file: 'Choose an image first.',
+      err_avatar_too_large: 'Image is too large (max 8MB)',
+      err_avatar_format: 'Unsupported image format',
+      err_avatar_read_failed: 'Could not read the selected image.',
+      err_profile_save: 'Could not save profile changes. Please try again.',
+      err_profile_rate_limited: 'Too many requests. Please wait a moment and try again.',
+      msg_profile_avatar_saved: 'Avatar updated.',
+      msg_profile_bio_saved: 'Bio updated.',
+      msg_profile_status_saved: 'Status updated.',
+      confirm_edit_avatar_msg: 'Update the avatar for this account?',
+      confirm_edit_bio_msg: 'Save the new bio for this account?',
+      confirm_edit_status_msg: 'Save the new status for this account?'
     },
     vi: {
       login_sub: 'Đăng nhập để quản lý hệ thống voice',
@@ -1314,7 +1347,29 @@ input.invalid{border-color:var(--red) !important;}
       token_quickadd_hint: 'Dán token vào đây (mỗi dòng một token). Token sẽ được gộp vào danh sách hiện tại khi bấm Thêm hoặc Lưu.',
       btn_add_quick_tokens: 'Thêm vào danh sách',
       msg_tokens_added: 'Đã thêm {n} token vào danh sách.',
-      err_quickadd_empty: 'Dán ít nhất một token vào ô thêm token nhanh.'
+      err_quickadd_empty: 'Dán ít nhất một token vào ô thêm token nhanh.',
+      edit_profile_title: 'Chỉnh hồ sơ',
+      edit_avatar_label: 'Ảnh đại diện',
+      btn_choose_image: 'Chọn ảnh',
+      btn_save_avatar: 'Lưu avatar',
+      btn_save_bio: 'Lưu bio',
+      btn_save_status: 'Lưu trạng thái',
+      ph_custom_status: 'Trạng thái tùy chỉnh (không bắt buộc)',
+      status_online: 'Online', status_idle: 'Ở chế độ chờ',
+      status_dnd: 'Không làm phiền', status_invisible: 'Ẩn',
+      saving_label: 'Đang lưu…',
+      err_avatar_no_file: 'Chọn ảnh trước khi lưu.',
+      err_avatar_too_large: 'Ảnh quá lớn (tối đa 8MB)',
+      err_avatar_format: 'Định dạng ảnh không hỗ trợ',
+      err_avatar_read_failed: 'Không đọc được ảnh đã chọn.',
+      err_profile_save: 'Không lưu được thay đổi hồ sơ. Vui lòng thử lại.',
+      err_profile_rate_limited: 'Thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.',
+      msg_profile_avatar_saved: 'Đã cập nhật ảnh đại diện.',
+      msg_profile_bio_saved: 'Đã cập nhật tiểu sử.',
+      msg_profile_status_saved: 'Đã cập nhật trạng thái.',
+      confirm_edit_avatar_msg: 'Cập nhật ảnh đại diện cho tài khoản này?',
+      confirm_edit_bio_msg: 'Lưu tiểu sử mới cho tài khoản này?',
+      confirm_edit_status_msg: 'Lưu trạng thái mới cho tài khoản này?'
     }
   };
   var lang = localStorage.getItem('mgl_lang') === 'vi' ? 'vi' : 'en';
@@ -1391,6 +1446,11 @@ input.invalid{border-color:var(--red) !important;}
   var lastBots = [];
   var selectedAccounts = new Set();
   var inspectorAccountKey = null;
+  var inspectorDrafts = {};
+  var profileSaving = {};
+  var EDIT_STATUS_OPTIONS = ['online', 'idle', 'dnd', 'invisible'];
+  var ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  var MAX_AVATAR_BYTES = 8 * 1024 * 1024;
   var moveBotId = '', chatBotId = '';
   var lastHealth = null;
   var lastTokenItems = [];
@@ -1813,6 +1873,79 @@ input.invalid{border-color:var(--red) !important;}
     return '<div class="inspector-field"><span class="inspector-label">' + esc(t(labelKey)) + '</span>'
       + '<span class="inspector-value">' + esc(text) + '</span></div>';
   }
+  function customStatusText(value){
+    if (value === null || value === undefined) { return ''; }
+    if (typeof value === 'string') { return value; }
+    if (typeof value === 'object') {
+      var text = value.text !== undefined ? value.text
+        : (value.custom_status !== undefined ? value.custom_status : value.name);
+      return typeof text === 'string' ? text : '';
+    }
+    return '';
+  }
+  function normalizeProfileStatus(value){
+    var s = String(value === null || value === undefined ? '' : value).toLowerCase();
+    if (s.indexOf('idle') !== -1 || s.indexOf('away') !== -1) { return 'idle'; }
+    if (s.indexOf('dnd') !== -1 || s.indexOf('do_not_disturb') !== -1) { return 'dnd'; }
+    if (s.indexOf('invisible') !== -1 || s.indexOf('offline') !== -1) { return 'invisible'; }
+    return 'online';
+  }
+  function inspectorDraft(key){
+    if (!inspectorDrafts[key]) { inspectorDrafts[key] = {}; }
+    return inspectorDrafts[key];
+  }
+  function editSaveButton(field, extraDisabled){
+    var busy = !!profileSaving[field];
+    var disabled = busy || !!extraDisabled;
+    return '<button type="button" class="btn btn-primary btn-sm edit-save-btn"'
+      + ' data-edit-action="save" data-edit-field="' + field + '"'
+      + (disabled ? ' disabled' : '') + '>'
+      + '<span data-edit-label="' + field + '">' + esc(t(busy ? 'saving_label' : ('btn_save_' + field))) + '</span>'
+      + '<span class="spinner' + (busy ? '' : ' hidden') + '" data-edit-spinner="' + field + '"></span>'
+      + '</button>';
+  }
+  function renderEditProfile(bot, profile, avatarUrl){
+    var key = accountKeyOf(bot);
+    var draft = inspectorDraft(key);
+    var bioValue = typeof draft.bio === 'string' ? draft.bio : (profile.bio || '');
+    var statusValue = (typeof draft.status === 'string' && EDIT_STATUS_OPTIONS.indexOf(draft.status) !== -1)
+      ? draft.status : normalizeProfileStatus(profile.status);
+    var customValue = typeof draft.custom_status === 'string'
+      ? draft.custom_status : customStatusText(profile.custom_status);
+    var previewSrc = draft.avatarDataUrl || avatarUrl || '';
+    var statusOptions = EDIT_STATUS_OPTIONS.map(function(option){
+      return '<option value="' + option + '"' + (option === statusValue ? ' selected' : '') + '>'
+        + esc(t('status_' + option)) + '</option>';
+    }).join('');
+    return '<div class="inspector-section-title">' + esc(t('edit_profile_title')) + '</div>'
+      + '<div class="edit-profile">'
+      + '<div class="edit-row" data-edit-field="avatar">'
+      + '<span class="field-label">' + esc(t('edit_avatar_label')) + '</span>'
+      + '<div class="edit-avatar-row">'
+      + '<img id="inspector-avatar-preview" class="edit-avatar-preview' + (previewSrc ? '' : ' hidden') + '"'
+      + ' src="' + esc(previewSrc) + '" alt="">'
+      + '<label class="btn btn-sm edit-file-btn">'
+      + '<span>' + esc(t('btn_choose_image')) + '</span>'
+      + '<input type="file" data-edit-field="avatar" data-edit-input="avatar-file"'
+      + ' accept="image/png,image/jpeg,image/gif,image/webp" aria-label="' + esc(t('btn_choose_image')) + '">'
+      + '</label>'
+      + editSaveButton('avatar', !draft.avatarDataUrl)
+      + '</div></div>'
+      + '<div class="edit-row" data-edit-field="bio">'
+      + '<span class="field-label">' + esc(t('inspector_field_bio')) + '</span>'
+      + '<textarea data-edit-field="bio" data-edit-input="bio" maxlength="190" rows="3">'
+      + esc(bioValue) + '</textarea>'
+      + '<div class="edit-save-row">' + editSaveButton('bio') + '</div>'
+      + '</div>'
+      + '<div class="edit-row" data-edit-field="status">'
+      + '<span class="field-label">' + esc(t('inspector_field_status')) + '</span>'
+      + '<select data-edit-field="status" data-edit-input="status">' + statusOptions + '</select>'
+      + '<input type="text" data-edit-field="status" data-edit-input="custom_status"'
+      + ' maxlength="128" data-i18n-ph="ph_custom_status"'
+      + ' placeholder="' + esc(t('ph_custom_status')) + '" value="' + esc(customValue) + '">'
+      + '<div class="edit-save-row">' + editSaveButton('status') + '</div>'
+      + '</div></div>';
+  }
   function renderInspector(){
     if (!inspectorBody) { return; }
     var bot = null;
@@ -1860,9 +1993,10 @@ input.invalid{border-color:var(--red) !important;}
       + inspectorField('inspector_field_global_name', profile.global_name)
       + inspectorField('inspector_field_bio', profile.bio)
       + inspectorField('inspector_field_status', profile.status)
-      + inspectorField('inspector_field_custom_status', profile.custom_status)
+      + inspectorField('inspector_field_custom_status', customStatusText(profile.custom_status))
       + inspectorField('inspector_field_nickname', profile.nickname)
-      + '</div>';
+      + '</div>'
+      + (bot.ready && !bot.error ? renderEditProfile(bot, profile, avatarUrl) : '');
   }
   function renderTunnel(status){
     var url = status.public_url || '';
@@ -2014,6 +2148,155 @@ input.invalid{border-color:var(--red) !important;}
   inspectorClose.addEventListener('click', function(){
     setInspectorTarget(null);
   });
+
+  /* ---------- Inspector profile editor (event delegation on static node) ---------- */
+  function updateAvatarSaveState(){
+    var saveBtn = inspectorBody.querySelector('[data-edit-action="save"][data-edit-field="avatar"]');
+    if (!saveBtn) { return; }
+    var key = inspectorAccountKey;
+    saveBtn.disabled = !!profileSaving.avatar || !key || !inspectorDraft(key).avatarDataUrl;
+  }
+  function updateAvatarPreview(src){
+    var preview = inspectorBody.querySelector('#inspector-avatar-preview');
+    if (preview) {
+      if (src) { preview.src = src; preview.classList.remove('hidden'); }
+      else { preview.removeAttribute('src'); preview.classList.add('hidden'); }
+    }
+    updateAvatarSaveState();
+  }
+  function setProfileSavingState(field, busy){
+    profileSaving[field] = busy;
+    var btn = inspectorBody.querySelector('[data-edit-action="save"][data-edit-field="' + field + '"]');
+    if (btn) { btn.disabled = busy; }
+    var label = inspectorBody.querySelector('[data-edit-label="' + field + '"]');
+    if (label) { label.textContent = t(busy ? 'saving_label' : ('btn_save_' + field)); }
+    var spinner = inspectorBody.querySelector('[data-edit-spinner="' + field + '"]');
+    if (spinner) { spinner.classList.toggle('hidden', !busy); }
+    if (field === 'avatar') { updateAvatarSaveState(); }
+  }
+  function handleAvatarFile(input){
+    var key = inspectorAccountKey;
+    if (!key) { return; }
+    var file = input.files && input.files[0];
+    var draft = inspectorDraft(key);
+    draft.avatarToken = (draft.avatarToken || 0) + 1;
+    var token = draft.avatarToken;
+    if (!file) {
+      draft.avatarDataUrl = '';
+      updateAvatarPreview('');
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      input.value = '';
+      draft.avatarDataUrl = '';
+      updateAvatarPreview('');
+      toast(t('err_avatar_too_large'), 'error');
+      return;
+    }
+    if (ALLOWED_AVATAR_TYPES.indexOf(file.type) === -1) {
+      input.value = '';
+      draft.avatarDataUrl = '';
+      updateAvatarPreview('');
+      toast(t('err_avatar_format'), 'error');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){
+      if (inspectorAccountKey !== key || draft.avatarToken !== token) { return; }
+      var dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      draft.avatarDataUrl = dataUrl;
+      updateAvatarPreview(dataUrl);
+    };
+    reader.onerror = function(){
+      if (inspectorAccountKey === key && draft.avatarToken === token) {
+        toast(t('err_avatar_read_failed'), 'error');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+  function profileErrorToast(result, fallbackKey){
+    var data = result.data;
+    if (result.status === 401) { return; }
+    if (result.status === 429 && !(data && data.detail)) {
+      toast(t('err_profile_rate_limited'), 'error');
+      return;
+    }
+    toast(data && data.detail ? String(data.detail) : t(fallbackKey), 'error');
+  }
+  function saveProfileField(field){
+    var key = inspectorAccountKey;
+    if (!key || profileSaving[field]) { return; }
+    var payload = {account_key: key, field: field, value: null};
+    if (field === 'avatar') {
+      var draft = inspectorDraft(key);
+      if (!draft.avatarDataUrl) { toast(t('err_avatar_no_file'), 'error'); return; }
+      payload.value = draft.avatarDataUrl;
+    } else if (field === 'bio') {
+      var bioEl = inspectorBody.querySelector('[data-edit-input="bio"]');
+      payload.value = bioEl ? bioEl.value : (inspectorDraft(key).bio || '');
+    } else if (field === 'status') {
+      var statusEl = inspectorBody.querySelector('[data-edit-input="status"]');
+      var customEl = inspectorBody.querySelector('[data-edit-input="custom_status"]');
+      payload.value = {
+        status: statusEl ? statusEl.value : 'online',
+        custom_status: customEl ? customEl.value : ''
+      };
+    } else { return; }
+    askConfirm('confirm_edit_' + field + '_msg').then(function(ok){
+      if (!ok || inspectorAccountKey !== key) { return; }
+      setProfileSavingState(field, true);
+      apiWithStatus('/api/account/profile', 'POST', payload).then(function(result){
+        setProfileSavingState(field, false);
+        if (result.status === 401) { return; }
+        if (result.status === 200 && result.data && result.data.success !== false) {
+          var d = inspectorDraft(key);
+          if (field === 'avatar') {
+            d.avatarDataUrl = '';
+            d.avatarToken = (d.avatarToken || 0) + 1;
+            if (inspectorAccountKey === key) {
+              var fileInput = inspectorBody.querySelector('[data-edit-input="avatar-file"]');
+              if (fileInput) { fileInput.value = ''; }
+              updateAvatarPreview('');
+            }
+            toast(t('msg_profile_avatar_saved'), 'success');
+          } else if (field === 'bio') {
+            delete d.bio;
+            toast(t('msg_profile_bio_saved'), 'success');
+          } else if (field === 'status') {
+            delete d.status;
+            delete d.custom_status;
+            toast(t('msg_profile_status_saved'), 'success');
+          }
+          refreshStatus();
+          return;
+        }
+        profileErrorToast(result, 'err_profile_save');
+      });
+    });
+  }
+  inspectorBody.addEventListener('click', function(event){
+    var btn = event.target && event.target.closest && event.target.closest('[data-edit-action="save"]');
+    if (!btn) { return; }
+    saveProfileField(btn.getAttribute('data-edit-field'));
+  });
+  inspectorBody.addEventListener('input', function(event){
+    var el = event.target && event.target.closest && event.target.closest('[data-edit-input]');
+    if (!el || !inspectorAccountKey) { return; }
+    var name = el.getAttribute('data-edit-input');
+    if (name === 'bio' || name === 'status' || name === 'custom_status') {
+      inspectorDraft(inspectorAccountKey)[name] = el.value;
+    }
+  });
+  inspectorBody.addEventListener('change', function(event){
+    var el = event.target && event.target.closest && event.target.closest('[data-edit-input]');
+    if (!el) { return; }
+    var name = el.getAttribute('data-edit-input');
+    if (name === 'avatar-file') { handleAvatarFile(el); return; }
+    if (inspectorAccountKey && (name === 'bio' || name === 'status' || name === 'custom_status')) {
+      inspectorDraft(inspectorAccountKey)[name] = el.value;
+    }
+  });
+
   startBtn.addEventListener('click', function(){
     var ids = channelIdsInput.value.split(/[\s,]+/).filter(Boolean);
     if (!ids.length) { toast(t('msg_enter_channel'), 'error'); return; }

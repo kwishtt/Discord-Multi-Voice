@@ -10,6 +10,8 @@ khiển bằng terminal (control_loop) bằng API cho dashboard.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
 import hashlib
 import inspect
@@ -383,6 +385,180 @@ def _plain_profile_value(value: Any) -> str | dict[str, Any] | None:
         if isinstance(name, str):
             return name
     return None
+
+
+# -----------------------------------------------------------------------------
+# Account profile editing (single account, validated before any Discord call)
+# -----------------------------------------------------------------------------
+_AVATAR_DATA_URI_RE = re.compile(
+    r"^data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$",
+    re.IGNORECASE,
+)
+_AVATAR_MAX_BYTES = 8 * 1024 * 1024
+_AVATAR_MAX_B64_LEN = ((_AVATAR_MAX_BYTES + 2) // 3) * 4
+_BIO_MAX_LEN = 190
+_CUSTOM_STATUS_MAX_LEN = 128
+_PROFILE_STATUSES = frozenset({"online", "idle", "dnd", "invisible"})
+_PROFILE_STATUS_ENUM: dict[str, discord.Status] = {
+    "online": discord.Status.online,
+    "idle": discord.Status.idle,
+    "dnd": discord.Status.dnd,
+    "invisible": discord.Status.invisible,
+}
+
+
+class AccountProfileError(Exception):
+    """Lỗi cập nhật profile tài khoản, mang status/chi tiết cho lớp API."""
+
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+        self.headers = headers
+
+
+def _format_retry_after(value: Any) -> str:
+    """Chuyển ``retry_after`` về chuỗi giây an toàn, mặc định 5 giây."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return "5"
+    if not (seconds == seconds) or seconds in (float("inf"), float("-inf")):
+        return "5"
+    return f"{max(0.0, seconds):g}"
+
+
+def _extract_retry_after(exc: Any) -> str:
+    """Lấy ``retry_after`` từ RateLimited/HTTPException của discord.py-self."""
+    direct = getattr(exc, "retry_after", None)
+    if direct is not None:
+        return _format_retry_after(direct)
+
+    payload = getattr(exc, "json", None)
+    if isinstance(payload, dict):
+        for key in ("retry_after", "retry_after_ms"):
+            raw = payload.get(key)
+            if raw is not None:
+                seconds = _format_retry_after(raw)
+                if key == "retry_after_ms":
+                    try:
+                        seconds = _format_retry_after(float(raw) / 1000.0)
+                    except (TypeError, ValueError):
+                        pass
+                return seconds
+
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None)
+    if headers is not None:
+        try:
+            raw = headers.get("Retry-After") or headers.get("retry-after")
+        except (AttributeError, TypeError):
+            raw = None
+        if raw is not None:
+            return _format_retry_after(raw)
+    return "5"
+
+
+def _discord_error_to_profile_error(
+    exc: discord.HTTPException | discord.RateLimited,
+) -> AccountProfileError:
+    """Đổi lỗi Discord thành lỗi profile không lộ secret/token."""
+    if isinstance(exc, discord.RateLimited) or getattr(exc, "status", None) == 429:
+        retry_after = _extract_retry_after(exc)
+        return AccountProfileError(
+            429,
+            f"Discord đang giới hạn tốc độ, thử lại sau {retry_after}s",
+            headers={"Retry-After": retry_after},
+        )
+
+    status = getattr(exc, "status", None)
+    try:
+        status_code = int(status)
+    except (TypeError, ValueError):
+        status_code = 0
+
+    raw_text = getattr(exc, "text", "") or ""
+    if not isinstance(raw_text, str):
+        raw_text = str(raw_text)
+    message = " ".join(raw_text.split())[:160]
+    detail = f"Discord trả lỗi {status_code}: {message}" if message else f"Discord trả lỗi {status_code}"
+    return AccountProfileError(
+        400 if 400 <= status_code < 500 else 502, detail
+    )
+
+
+def _validate_profile_value(field: str, value: Any) -> Any:
+    """Kiểm tra giá trị cho một trường profile; trả giá trị đã chuẩn hóa."""
+    if field == "avatar":
+        if not isinstance(value, str):
+            raise AccountProfileError(
+                400, "Ảnh đại diện phải là chuỗi data URI (data:image/...;base64,...)"
+            )
+        match = _AVATAR_DATA_URI_RE.fullmatch(value)
+        if match is None:
+            raise AccountProfileError(
+                400,
+                "Ảnh đại diện phải là data URI hợp lệ: "
+                "data:image/(png|jpeg|gif|webp);base64,<payload>",
+            )
+        encoded = match.group(2)
+        # Chặn sớm payload quá lớn trước khi giải mã (tránh tốn RAM).
+        if len(encoded) > _AVATAR_MAX_B64_LEN:
+            raise AccountProfileError(
+                400, "Ảnh đại diện vượt quá dung lượng tối đa 8MB"
+            )
+        try:
+            decoded = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            raise AccountProfileError(
+                400, "Ảnh đại diện không hợp lệ: dữ liệu base64 sai định dạng"
+            ) from None
+        if not decoded:
+            raise AccountProfileError(400, "Ảnh đại diện không được rỗng")
+        if len(decoded) > _AVATAR_MAX_BYTES:
+            raise AccountProfileError(
+                400, "Ảnh đại diện vượt quá dung lượng tối đa 8MB"
+            )
+        return value
+
+    if field == "bio":
+        if not isinstance(value, str):
+            raise AccountProfileError(400, "Bio phải là chuỗi")
+        if len(value) > _BIO_MAX_LEN:
+            raise AccountProfileError(
+                400, f"Bio không được vượt quá {_BIO_MAX_LEN} ký tự"
+            )
+        return value
+
+    if field == "status":
+        if not isinstance(value, dict):
+            raise AccountProfileError(400, "Trạng thái phải là một đối tượng")
+        status_name = value.get("status")
+        if not isinstance(status_name, str) or status_name not in _PROFILE_STATUSES:
+            raise AccountProfileError(
+                400, "Trạng thái phải là online, idle, dnd hoặc invisible"
+            )
+        custom_status = value.get("custom_status")
+        if custom_status is not None:
+            if not isinstance(custom_status, str):
+                raise AccountProfileError(400, "Custom status phải là chuỗi")
+            if len(custom_status) > _CUSTOM_STATUS_MAX_LEN:
+                raise AccountProfileError(
+                    400,
+                    f"Custom status không được vượt quá {_CUSTOM_STATUS_MAX_LEN} ký tự",
+                )
+            if not custom_status.strip():
+                custom_status = None
+        return status_name, custom_status
+
+    raise AccountProfileError(
+        400, "Trường profile không hợp lệ (chỉ hỗ trợ avatar, bio, status)"
+    )
 
 
 class Bot(discord.Client):
@@ -992,6 +1168,55 @@ class Bot(discord.Client):
             self.notify_state_change()
             return False
 
+    async def apply_profile(self, field: str, value: Any) -> None:
+        """Cập nhật một trường profile (avatar/bio/status) của riêng bot này.
+
+        Không thực hiện read-back sau khi gửi để thân thiện với rate limit.
+        Lỗi validation/Discord/mạng đều được đổi thành ``AccountProfileError``.
+        """
+        validated = _validate_profile_value(field, value)
+        try:
+            if field == "avatar":
+                # discord.py-self 2.1.0: HTTPClient.edit_profile(payload) -> PATCH /users/@me
+                await self.http.edit_profile({"avatar": validated})
+            elif field == "bio":
+                # discord.py-self 2.1.0: HTTPClient.edit_settings(**payload) -> PATCH /users/@me/settings
+                await self.http.edit_settings(bio=validated)
+            else:
+                status_name, custom_status = validated
+                # 2.1.0 change_presence: mặc định tham số là MISSING, None không
+                # hợp lệ cho hầu hết; truyền tường minh status + activity + edit_settings.
+                await self.change_presence(
+                    status=_PROFILE_STATUS_ENUM[status_name],
+                    activity=(
+                        discord.CustomActivity(name=custom_status)
+                        if custom_status
+                        else None
+                    ),
+                    edit_settings=True,
+                )
+        except (discord.HTTPException, discord.RateLimited) as exc:
+            app_logger.warning(
+                "Cập nhật profile (%s) thất bại từ Discord: %s", field, exc
+            )
+            raise _discord_error_to_profile_error(exc) from exc
+        except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as exc:
+            app_logger.warning(
+                "Cập nhật profile (%s) lỗi mạng: %s", field, exc
+            )
+            raise AccountProfileError(
+                502, "Không thể kết nối tới Discord, thử lại sau"
+            ) from exc
+        except AccountProfileError:
+            raise
+        except Exception as exc:
+            app_logger.warning(
+                "Cập nhật profile (%s) thất bại: %s", field, exc
+            )
+            raise AccountProfileError(
+                502, "Cập nhật profile thất bại, thử lại sau"
+            ) from exc
+
 
 class BotManager:
     """Quản lý tập trung các bot cho web dashboard."""
@@ -1055,6 +1280,30 @@ class BotManager:
             if key == bot.bot_id or key == bot.token_str or key == bot.token_masked:
                 return bot
         return None
+
+    async def apply_account_profile(
+        self, account_key: str, field: str, value: Any
+    ) -> dict[str, Any]:
+        """Cập nhật một trường profile của đúng một tài khoản theo ``account_key``.
+
+        Chỉ nhắm tới bot đã ``is_ready()``; không thao tác hàng loạt, không
+        gọi read-back Discord sau khi cập nhật.
+        """
+        bot = next(
+            (
+                candidate
+                for candidate in self.bots
+                if getattr(candidate, "account_key", None) == account_key
+            ),
+            None,
+        )
+        if bot is None or not bot.is_ready():
+            raise AccountProfileError(
+                404,
+                "Không tìm thấy tài khoản đang hoạt động (account_key không hợp lệ hoặc bot chưa sẵn sàng)",
+            )
+        await bot.apply_profile(field, value)
+        return {"success": True, "field": field, "account_key": account_key}
 
     # ------------------------------------------------------------------
     # Token

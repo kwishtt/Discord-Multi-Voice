@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from config import ENV_FILE, PROJECT_DIR, config, configured_owner_id, save_start_state
 from core.auth import create_token
-from core.engine import bot_manager
+from core.engine import AccountProfileError, bot_manager
 from core.logger import app_logger, log_handler
 from core.tunnel import tunnel_manager
 
@@ -81,6 +81,14 @@ class ReactionBody(BaseModel):
     channel_id: str
     message_id: str
     emoji: str = ""
+
+
+class AccountProfileBody(BaseModel):
+    """Body cập nhật một trường profile của một tài khoản."""
+
+    account_key: str
+    field: str
+    value: Any = None
 
 
 class TokensBody(BaseModel):
@@ -506,6 +514,21 @@ async def reaction(body: ReactionBody) -> dict[str, Any]:
 
     reacted = await bot_manager.spam_reaction(channel_id, message_id, emoji)
     return {"success": True, "reacted": reacted, "emoji": emoji}
+
+
+@router.post("/account/profile")
+async def account_profile(body: AccountProfileBody) -> dict[str, Any]:
+    """Cập nhật một trường profile (avatar/bio/status) của đúng một tài khoản."""
+    try:
+        return await bot_manager.apply_account_profile(
+            body.account_key, body.field, body.value
+        )
+    except AccountProfileError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+            headers=exc.headers,
+        ) from exc
 
 
 def _dead_tokens_masked() -> list[str]:
