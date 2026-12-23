@@ -4,14 +4,14 @@ Mở trình duyệt -> Anh đăng nhập thủ công -> Lấy token + user info 
 """
 
 import undetected_chromedriver as uc
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
 from colorama import Fore, Style, init
 import requests
 import time
 import json
+import re
+import subprocess
 import logging
+from pathlib import Path
 from datetime import datetime
 from typing import Optional
 
@@ -30,51 +30,102 @@ def timestamp() -> str:
     return f"{Fore.LIGHTBLACK_EX}[{datetime.now().strftime('%H:%M:%S %d-%m-%Y')}]"
 
 
-def extract_token_from_browser(driver: uc.Chrome) -> Optional[str]:
-    """Inject JS vào browser để trích xuất token Discord từ localStorage/webpackChunkdiscord_app."""
-    # Script lấy token từ iframe webpack chunk (cách phổ biến nhất, ổn định)
+CHROME_PATH = "/usr/bin/google-chrome"
+# Profile cố định: giữ cookie/uy tín sau khi giải captcha lần đầu, tránh bị hỏi
+# captcha lại mỗi lần chạy script (uc mặc định dùng profile tạm mới tinh).
+CHROME_PROFILE = Path(__file__).resolve().parent / ".chrome_profile"
+
+
+def chrome_major_version(path: str = CHROME_PATH) -> Optional[int]:
+    """Đọc major version của đúng file Chrome sẽ dùng, tránh uc tự detect nhầm
+    sang chromium-browser khác version đang có trong PATH."""
+    try:
+        out = subprocess.check_output([path, "--version"], text=True, timeout=10)
+        match = re.search(r"(\d+)\.\d+", out)
+        return int(match.group(1)) if match else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+_last_js_error_log = 0.0
+_last_api_log = ""
+
+
+def recent_failed_api(driver: uc.Chrome) -> list:
+    """Đọc các request Discord API bị lỗi (HTTP >= 400) qua Performance API.
+
+    Giúp biết chính xác vì sao sau khi giải captcha vẫn không đăng nhập được:
+    400/403 captcha_invalid, 429 rate limit, 401 QR hết hạn, ...
+    """
+    try:
+        return driver.execute_script("""
+        return performance.getEntriesByType('resource')
+            .filter(e => e.name.includes('discord.com/api') && e.responseStatus >= 400)
+            .slice(-5)
+            .map(e => ({status: e.responseStatus,
+                        path: e.name.replace(/^.*discord\\.com/, '').slice(0, 110)}));
+        """) or []
+    except Exception:
+        return []
+
+
+def extract_token_from_browser(driver: uc.Chrome, quiet: bool = False) -> Optional[str]:
+    """Inject JS vào browser để trích xuất token Discord.
+
+    Chrome 157 có thể trả `iframe.contentWindow.localStorage === undefined`
+    trên about:blank iframe, nên mỗi cách đều được bọc try/catch riêng và
+    ưu tiên webpackChunkdiscord_app (ổn định nhất trên Discord hiện đại).
+    """
     js_script = """
     return (function() {
-        // Cách 1: Lấy từ iframe trick
-        var iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        document.body.appendChild(iframe);
-        var token = iframe.contentWindow.localStorage.getItem('token');
-        document.body.removeChild(iframe);
-        if (token) {
-            return token.replace(/"/g, '');
-        }
+        function clean(v) { return v ? String(v).replace(/"/g, '') : null; }
 
-        // Cách 2: Lấy trực tiếp từ localStorage
-        token = window.localStorage.getItem('token');
-        if (token) {
-            return token.replace(/"/g, '');
-        }
-
-        // Cách 3: Tìm trong webpackChunkdiscord_app
+        // Cách 1: webpackChunkdiscord_app.getToken()
         try {
             var wpRequire;
-            window.webpackChunkdiscord_app.push([
-                [Math.random()],
-                {},
-                function(req) { wpRequire = req; }
-            ]);
-            var mod = Object.values(wpRequire.c).find(
-                m => m?.exports?.default?.getToken !== undefined
-            );
-            if (mod) {
-                return mod.exports.default.getToken();
+            if (window.webpackChunkdiscord_app) {
+                window.webpackChunkdiscord_app.push([
+                    [Math.random()], {}, function(req) { wpRequire = req; }
+                ]);
+                var mod = Object.values(wpRequire.c).find(
+                    m => m && m.exports && m.exports.default &&
+                         typeof m.exports.default.getToken === 'function'
+                );
+                if (mod) {
+                    var t = clean(mod.exports.default.getToken());
+                    if (t) return t;
+                }
             }
+        } catch(e) {}
+
+        // Cách 2: localStorage trực tiếp
+        try {
+            var t2 = clean(window.localStorage && window.localStorage.getItem('token'));
+            if (t2) return t2;
+        } catch(e) {}
+
+        // Cách 3: iframe trick (có thể bị chặn trên Chrome mới)
+        try {
+            var iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            document.body.appendChild(iframe);
+            var cw = iframe.contentWindow;
+            var t3 = cw && cw.localStorage ? clean(cw.localStorage.getItem('token')) : null;
+            iframe.remove();
+            if (t3) return t3;
         } catch(e) {}
 
         return null;
     })();
     """
+    global _last_js_error_log
     try:
-        token = driver.execute_script(js_script)
-        return token
+        return driver.execute_script(js_script)
     except Exception as e:
-        logger.error(f"{timestamp()} {Fore.RED}Lỗi khi inject JS lấy token: {e}{Style.RESET_ALL}")
+        if not quiet and time.time() - _last_js_error_log >= 10:
+            _last_js_error_log = time.time()
+            first_line = str(e).splitlines()[0]
+            logger.warning(f"{timestamp()} {Fore.YELLOW}Chưa đọc được token: {first_line}{Style.RESET_ALL}")
         return None
 
 
@@ -186,11 +237,16 @@ def main() -> None:
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-dev-shm-usage")
         options.add_argument("--ignore-certificate-errors")
+        options.add_argument("--disable-blink-features=AutomationControlled")
+        options.add_argument("--lang=en-US,en")
+        options.add_argument(f"--user-data-dir={CHROME_PROFILE}")
 
+        # Truyền đúng major version của Chrome thực tế (157) thay vì hardcode 148.
+        # uc tự detect có thể chọn nhầm chromium-browser 159 trong PATH -> lỗi mismatch.
         driver = uc.Chrome(
             options=options,
-            version_main=148,
-            browser_executable_path="/usr/bin/google-chrome"
+            version_main=chrome_major_version(),
+            browser_executable_path=CHROME_PATH
         )
         driver.maximize_window()
 
@@ -200,38 +256,54 @@ def main() -> None:
         logger.info(f"{timestamp()} {Fore.CYAN}Da mo trang dang nhap Discord.{Style.RESET_ALL}")
         logger.info(f"{timestamp()} {Fore.YELLOW}Anh dang nhap thu cong di nha (nhap email/pass hoac quet QR).{Style.RESET_ALL}")
 
-        # Chờ đến khi URL chuyển sang /channels (tức là đã login thành công)
-        # Timeout 5 phút cho anh thao tác thoải mái
-        try:
-            WebDriverWait(driver, 300).until(EC.url_contains("discord.com/channels"))
-            logger.info(f"{timestamp()} {Fore.GREEN}Dang nhap thanh cong roi anh!{Style.RESET_ALL}")
-        except Exception:
-            logger.error(f"{timestamp()} {Fore.RED}Het thoi gian cho dang nhap (5 phut). Thu lai nha anh.{Style.RESET_ALL}")
-            return
-
-        # Đợi trang load hoàn toàn
-        time.sleep(3)
-
-        # Lấy token từ browser
-        logger.info(f"{timestamp()} {Fore.YELLOW}Dang lay token tu browser...{Style.RESET_ALL}")
-        token = extract_token_from_browser(driver)
-
-        if not token:
-            # Thử lại vài lần
-            for attempt in range(3):
-                logger.info(f"{timestamp()} {Fore.YELLOW}Thu lai lan {attempt + 1}...{Style.RESET_ALL}")
-                time.sleep(2)
-                token = extract_token_from_browser(driver)
-                if token:
+        # Chờ đăng nhập bằng cách poll trực tiếp token, không chỉ chờ URL /channels:
+        # sau captcha Discord có thể chuyển sang /app, /verify rồi mới về /channels,
+        # hoặc kẹt ở vòng lặp captcha -> url_contains("discord.com/channels") sẽ超时.
+        logger.info(f"{timestamp()} {Fore.YELLOW}Dang cho token sau khi dang nhap (toi da 5 phut)...{Style.RESET_ALL}")
+        deadline = time.time() + 300
+        last_log = 0.0
+        token = None
+        browser_dead = False
+        global _last_api_log
+        while time.time() < deadline:
+            token = extract_token_from_browser(driver, quiet=True)
+            if token:
+                break
+            now = time.time()
+            if now - last_log >= 15:
+                last_log = now
+                try:
+                    url = driver.current_url
+                except Exception:
+                    browser_dead = True
                     break
+                api_errors = recent_failed_api(driver)
+                api_sig = repr(api_errors)
+                api_note = ""
+                if api_errors and api_sig != _last_api_log:
+                    _last_api_log = api_sig
+                    api_note = " | API LOI: " + ", ".join(
+                        f"{x['status']} {x['path']}" for x in api_errors
+                    )
+                logger.info(
+                    f"{timestamp()} {Fore.YELLOW}Chua co token | URL: {url} "
+                    f"| Neu dang hien captcha, giai xong va cho them giay...{api_note}{Style.RESET_ALL}"
+                )
+            time.sleep(2)
 
         if not token:
-            logger.error(f"{timestamp()} {Fore.RED}Khong the lay duoc token tu browser. Thu cach khac...{Style.RESET_ALL}")
-            # Fallback: yêu cầu anh paste token thủ công
+            reason = ("Browser da bi dong" if browser_dead else "Khong lay duoc token sau 5 phut")
+            logger.error(
+                f"{timestamp()} {Fore.RED}{reason}. "
+                f"Discord co the dang kẹt captcha/verify hoac chan login tu browser tu dong.{Style.RESET_ALL}"
+            )
+            # Giữ browser mở, fallback paste token thủ công từ F12 Console
             token = input(f"{timestamp()} {Fore.CYAN}Paste token thu cong vao day (F12 > Console > copy token): {Style.RESET_ALL}").strip()
             if not token:
                 logger.error(f"{timestamp()} {Fore.RED}Khong co token. Ket thuc.{Style.RESET_ALL}")
                 return
+
+        logger.info(f"{timestamp()} {Fore.GREEN}Dang nhap thanh cong roi anh!{Style.RESET_ALL}")
 
         logger.info(f"{timestamp()} {Fore.GREEN}Lay duoc token: {token[:30]}...{Style.RESET_ALL}")
 
@@ -262,7 +334,7 @@ def main() -> None:
         logger.info(f"\n{timestamp()} {Fore.YELLOW}Anh huy roi. Bye bye~{Style.RESET_ALL}")
 
     except Exception as e:
-        logger.error(f"{timestamp()} {Fore.RED}Loi khong mong muon: {e}{Style.RESET_ALL}")
+        logger.error(f"{timestamp()} {Fore.RED}Loi khong mong muon: {str(e).splitlines()[0]}{Style.RESET_ALL}")
 
     finally:
         if driver:
