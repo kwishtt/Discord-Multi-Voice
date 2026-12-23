@@ -1,129 +1,163 @@
-## NOTE: If you are looking for a better account generator, look at https://pigservices.sellix.io/
+"""
+Tool tạo tài khoản Discord thủ công - Lấy Token & User Info
+Mở trình duyệt -> Anh tự tạo tài khoản (email/mật khẩu/username/captcha)
+-> Tự trích xuất token, gọi API user info, lưu tokens.txt + evs.txt + user_info.txt
+"""
 
-from selenium import webdriver
-from selenium.common.exceptions import TimeoutException, NoSuchElementException, WebDriverException
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC  
-from selenium.webdriver.common.action_chains import ActionChains
-from time import sleep
-import random
-import string
-from handlers import Element, DOBNavigator
-from selenium.webdriver.common.proxy import Proxy, ProxyType
+import sys
+from pathlib import Path
+from typing import Optional
 
+import undetected_chromedriver as uc
+from colorama import Fore, Style
 
+# Dùng lại bộ hàm của Token_Tools/get_token.py (cùng thư mục Token_Tools)
+TOKEN_TOOLS_DIR = Path(__file__).resolve().parent.parent
+if str(TOKEN_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOKEN_TOOLS_DIR))
 
-##############
-proxy = "PROXY"  # Remember to enter your proxy
-speedMultiplier = 5 # Generally higher speed = more difficult captcha
-##########
+import get_token as gt  # noqa: E402  (phải thêm sys.path trước)
 
-
-
-options = webdriver.ChromeOptions()
-
-p = Proxy()
-p.proxy_type = ProxyType.MANUAL
-p.http_proxy = proxy
-p.ssl_proxy = proxy
-options.proxy = p
-
-driver = webdriver.Chrome(options=options, keep_alive=True)
-
-actions = ActionChains(driver)
-driver.get("https://discord.com/register")
-sleep(2)
-
-class InputSelectors:
-    emailinput = "#uid_5"
-    displaynameInput = "#uid_6"
-    usernameInput = "#uid_7"
-    passwordInput = "#uid_8"
-    continueButton = "button[type='submit']"
-    tosCheckbox = '#app-mount > div.appAsidePanelWrapper__714a6 > div.notAppAsidePanel__9d124 > div.app_b1f720 > div > div > div > form > div.centeringWrapper__319b0 > div > div.flex_f5fbb7.horizontal__992f6.justifyStart__42744.alignCenter__84269.noWrap__5c413.marginTop20_d88ee7 > label > div.checkbox_c7f690.box__66058'
+REGISTER_URL = "https://discord.com/register"
+REGISTER_TIMEOUT = 600  # 10 phút cho thao tác tạo tài khoản + captcha
 
 
+def token_already_saved(token: str) -> bool:
+    """Trả True nếu token đã có trong tokens.txt (tránh ghi trùng khi chạy lại)."""
+    try:
+        lines = Path("tokens.txt").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    return any(line.strip() == token for line in lines)
 
 
-### Generate the login details ###
-username = ''.join(random.choice(string.digits + string.ascii_letters) for i in range(8))
-email = ''.join(random.choice(string.ascii_letters) for i in range(5)) + '@' + "gmail.com" 
-password = ''.join(random.choice(string.digits + string.ascii_letters) for i in range(8))
-##################################
+def save_token_only(token: str) -> None:
+    """Ghi token vào tokens.txt khi không lấy được user info."""
+    with open("tokens.txt", "a", encoding="utf-8") as f:
+        f.write(f"{token}\n")
 
 
-# Find the email input field and type the email
-elmnt = Element(driver.find_element(By.NAME, "email"))
-elmnt.click().typeSlow(email, speedMultiplier)
+def export_account(token: str) -> None:
+    """Lấy user info, hiển thị, lưu file và in combo để copy."""
+    user_info = gt.fetch_user_info(token)
+    if not user_info:
+        gt.logger.error(
+            f"{gt.timestamp()} {Fore.RED}Khong lay duoc user info. Chi luu token thoi nha.{Style.RESET_ALL}"
+        )
+        if token_already_saved(token):
+            gt.logger.info(
+                f"{gt.timestamp()} {Fore.YELLOW}Token da co trong tokens.txt, khong ghi trung.{Style.RESET_ALL}"
+            )
+        else:
+            save_token_only(token)
+            gt.logger.info(f"{gt.timestamp()} {Fore.GREEN}Da luu token vao tokens.txt{Style.RESET_ALL}")
+        return
+
+    gt.display_user_info(user_info)
+    if token_already_saved(token):
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.YELLOW}Token da co trong tokens.txt, khong ghi trung.{Style.RESET_ALL}"
+        )
+    else:
+        gt.save_results(token, user_info)
+
+    email = user_info.get("email", "N/A")
+    username = user_info.get("username", "unknown")
+    user_id = user_info.get("id", "unknown")
+    print()
+    print(f"{Fore.CYAN}Combo tai khoan (email:username:user_id:token):{Style.RESET_ALL}")
+    print(f"{email}:{username}:{user_id}:{token}")
 
 
-# Find the display name input field and type the display name
-elmnt = Element(driver.find_element(By.NAME, "global_name"))
-elmnt.click().typeSlow(username, speedMultiplier)
+def main() -> None:
+    """Mở browser -> anh tạo tài khoản thủ công -> lấy token -> lưu info."""
+    banner = f"""
+{Fore.CYAN}
+  ____                 _   _   _             _     _             _             
+ |  _ \\ ___  __ _  __| | | | | |_ __   __ _| |   (_) ___  _ __ | |_           
+ | | | / _ \\/ _` |/ _` | | | | | '_ \\ / _` | |   | |/ _ \\| '_ \\| __|          
+ | |_| |  __/ (_| | (_| | | |_| | | | | (_| | |___| | (_) | | | | |_           
+ |____/ \\___|\\__, |\\__,_|  \\___/|_| |_|\\__, |_____|_|\\___/|_| |_|\\__|          
+              |___/                    |___/                                   
+  Tao tai khoan Discord thu cong -> xuat token - by kwishtt
+{Style.RESET_ALL}"""
+    gt.logger.info(banner)
+
+    driver: Optional[uc.Chrome] = None
+    try:
+        gt.logger.info(f"{gt.timestamp()} {Fore.YELLOW}Dang mo trinh duyet...{Style.RESET_ALL}")
+        driver = gt.open_browser(None, REGISTER_URL)
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.CYAN}Da mo trang dang ky Discord.{Style.RESET_ALL}"
+        )
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.YELLOW}Anh tu dien email / mat khau / username / ngay sinh, "
+            f"giai captcha roi bam dang ky nha.{Style.RESET_ALL}"
+        )
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.YELLOW}Neu Discord hien buoc xac minh email thi lam xong "
+            f"trong browser de dang nhap, script se tu lay token.{Style.RESET_ALL}"
+        )
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.YELLOW}Dang cho token sau khi tao tai khoan (toi da 10 phut)...{Style.RESET_ALL}"
+        )
+
+        token, browser_dead = gt.wait_for_token(
+            driver,
+            timeout=REGISTER_TIMEOUT,
+            hint="Chua co token | Hoan tat dang ky/captcha de script tiep tuc...",
+        )
+
+        if not token:
+            reason = (
+                "Browser da bi dong"
+                if browser_dead
+                else "Khong lay duoc token sau 10 phut"
+            )
+            gt.logger.error(
+                f"{gt.timestamp()} {Fore.RED}{reason}. "
+                f"Co the Discord dang kẹt captcha/verify email hoac chan dang ky tu browser tu dong.{Style.RESET_ALL}"
+            )
+            token = input(
+                f"{gt.timestamp()} {Fore.CYAN}Paste token thu cong vao day (F12 > Console > copy token): {Style.RESET_ALL}"
+            ).strip()
+            if not token:
+                gt.logger.error(f"{gt.timestamp()} {Fore.RED}Khong co token. Ket thuc.{Style.RESET_ALL}")
+                return
+
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.GREEN}Da lay duoc token sau khi tao tai khoan!{Style.RESET_ALL}"
+        )
+        gt.logger.info(f"{gt.timestamp()} {Fore.GREEN}Token: {token[:30]}...{Style.RESET_ALL}")
+
+        # Đóng browser - không cần nữa
+        try:
+            driver.quit()
+            driver = None
+        except Exception:
+            pass
+
+        export_account(token)
+        gt.logger.info(
+            f"{gt.timestamp()} {Fore.GREEN}Hoan tat! Token va user info da duoc xu ly.{Style.RESET_ALL}"
+        )
+
+    except KeyboardInterrupt:
+        gt.logger.info(f"\n{gt.timestamp()} {Fore.YELLOW}Anh huy roi. Bye bye~{Style.RESET_ALL}")
+
+    except Exception as e:
+        gt.logger.error(
+            f"{gt.timestamp()} {Fore.RED}Loi khong mong muon: {str(e).splitlines()[0]}{Style.RESET_ALL}"
+        )
+
+    finally:
+        if driver:
+            try:
+                driver.quit()
+                gt.logger.info(f"{gt.timestamp()} {Fore.GREEN}Da dong trinh duyet.{Style.RESET_ALL}")
+            except Exception:
+                pass
 
 
-# Find the username input field and type the username
-elmnt = Element(driver.find_element(By.NAME, "username"))
-elmnt.click().typeSlow(username, speedMultiplier)
-
-
-# Find the password input field and type the password
-elmnt = Element(driver.find_element(By.NAME, "password"))
-elmnt.click().typeSlow(password, speedMultiplier)
-
-
-
-# Slightly more complex functions to increase the believability and accuracy of the date of birth section. 
-# Each custom defined function has a documented purpose
-
-dobber = DOBNavigator(driver)
-
-dobber.openMenu("day")
-selection = dobber.chooseElement(Element(dobber.getMenuObject().getChildren()[0]).getChildren())
-selection.scrollIntoView(actions).click()
-sleep(0.5/speedMultiplier)
-
-
-dobber.openMenu("month")
-selection = dobber.chooseElement(Element(dobber.getMenuObject().getChildren()[0]).getChildren())
-selection.scrollIntoView(actions).click()
-sleep(0.5/speedMultiplier)
-
-
-dobber.openMenu("year")
-selection = dobber.chooseElement(Element(dobber.getMenuObject().getChildren()[0]).getChildren())
-selection.scrollIntoView(actions).click()
-sleep(0.5/speedMultiplier)
-
-
-try:
-    driver.find_element(By.CSS_SELECTOR, InputSelectors.tosCheckbox).click() # Accept TOS
-    sleep(0.3/speedMultiplier)
-except NoSuchElementException:  # Sometimes the checkbox doesnt appear
-    pass
-
-
-driver.find_element(By.CSS_SELECTOR, InputSelectors.continueButton).click()      # Continue
-
-print('')
-print(r'   __ _ _ _   _                         _       _           ')
-print(r'  / _(_) | | (_)                       | |     | |          ')
-print(r' | |_ _| | |  _ _ __     ___ __ _ _ __ | |_ ___| |__   __ _ ')
-print(r' |  _| | | | | | `_ \   / __/ _` | `_ \| __/ __| `_ \ / _` |') 
-print(r' | | | | | | | | | | | | (_| (_| | |_) | || (__| | | | (_| |')   # Tells user to solve captcha
-print(r' |_| |_|_|_| |_|_| |_|  \___\__,_| .__/ \__\___|_| |_|\__,_|')
-print(r'                                 | |                        ')
-print(r'                                 |_|                        ')
-
-
-input('Press ENTER to get 0Auth token.')  # Waits for user to solve captcha before moving on
-
-
-token = driver.execute_script('location.reload();var i=document.createElement("iframe");document.body.appendChild(i);return i.contentWindow.localStorage.token').strip('"') # Get the token
-
-
-print(f'Made account:')
-print(f'{email}:{password}:{username}:{token}')
-
-input("Enter to exit... ")
-driver.close() 
+if __name__ == "__main__":
+    main()

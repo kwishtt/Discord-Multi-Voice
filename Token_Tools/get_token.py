@@ -51,6 +51,79 @@ _last_js_error_log = 0.0
 _last_api_log = ""
 
 
+def open_browser(
+    profile_dir: Optional[Path] = None,
+    start_url: str = "https://discord.com/login",
+) -> uc.Chrome:
+    """Mở Chrome (undetected) rồi điều hướng tới ``start_url``.
+
+    ``profile_dir`` = None dùng profile tạm mới tinh của uc (phù hợp cho
+    đăng ký tài khoản, không dính session đăng nhập sẵn).
+    """
+    options = uc.ChromeOptions()
+    options.add_argument("--disable-popup-blocking")
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
+    options.add_argument("--ignore-certificate-errors")
+    options.add_argument("--disable-blink-features=AutomationControlled")
+    options.add_argument("--lang=en-US,en")
+    if profile_dir is not None:
+        options.add_argument(f"--user-data-dir={profile_dir}")
+
+    # Truyền đúng major version của Chrome thực tế (157) thay vì hardcode 148.
+    # uc tự detect có thể chọn nhầm chromium-browser 159 trong PATH -> lỗi mismatch.
+    driver = uc.Chrome(
+        options=options,
+        version_main=chrome_major_version(),
+        browser_executable_path=CHROME_PATH
+    )
+    driver.maximize_window()
+    driver.get(start_url)
+    return driver
+
+
+def wait_for_token(
+    driver: uc.Chrome,
+    timeout: float = 300,
+    log_interval: float = 15.0,
+    hint: str = "Chua co token | Neu dang hien captcha, giai xong va cho them giay...",
+) -> tuple[Optional[str], bool]:
+    """Poll tới khi đọc được token trong browser.
+
+    Trả ``(token, browser_dead)``; ``token=None`` nếu quá hạn hoặc browser bị đóng.
+    """
+    deadline = time.time() + timeout
+    last_log = 0.0
+    token = None
+    browser_dead = False
+    global _last_api_log
+    while time.time() < deadline:
+        token = extract_token_from_browser(driver, quiet=True)
+        if token:
+            break
+        now = time.time()
+        if now - last_log >= log_interval:
+            last_log = now
+            try:
+                url = driver.current_url
+            except Exception:
+                browser_dead = True
+                break
+            api_errors = recent_failed_api(driver)
+            api_sig = repr(api_errors)
+            api_note = ""
+            if api_errors and api_sig != _last_api_log:
+                _last_api_log = api_sig
+                api_note = " | API LOI: " + ", ".join(
+                    f"{x['status']} {x['path']}" for x in api_errors
+                )
+            logger.info(
+                f"{timestamp()} {Fore.YELLOW}{hint} | URL: {url}{api_note}{Style.RESET_ALL}"
+            )
+        time.sleep(2)
+    return token, browser_dead
+
+
 def recent_failed_api(driver: uc.Chrome) -> list:
     """Đọc các request Discord API bị lỗi (HTTP >= 400) qua Performance API.
 
@@ -232,27 +305,7 @@ def main() -> None:
     try:
         logger.info(f"{timestamp()} {Fore.YELLOW}Dang mo trinh duyet...{Style.RESET_ALL}")
 
-        options = uc.ChromeOptions()
-        options.add_argument("--disable-popup-blocking")
-        options.add_argument("--no-sandbox")
-        options.add_argument("--disable-dev-shm-usage")
-        options.add_argument("--ignore-certificate-errors")
-        options.add_argument("--disable-blink-features=AutomationControlled")
-        options.add_argument("--lang=en-US,en")
-        options.add_argument(f"--user-data-dir={CHROME_PROFILE}")
-
-        # Truyền đúng major version của Chrome thực tế (157) thay vì hardcode 148.
-        # uc tự detect có thể chọn nhầm chromium-browser 159 trong PATH -> lỗi mismatch.
-        driver = uc.Chrome(
-            options=options,
-            version_main=chrome_major_version(),
-            browser_executable_path=CHROME_PATH
-        )
-        driver.maximize_window()
-
-
-        # Mở trang login Discord
-        driver.get("https://discord.com/login")
+        driver = open_browser(CHROME_PROFILE, "https://discord.com/login")
         logger.info(f"{timestamp()} {Fore.CYAN}Da mo trang dang nhap Discord.{Style.RESET_ALL}")
         logger.info(f"{timestamp()} {Fore.YELLOW}Anh dang nhap thu cong di nha (nhap email/pass hoac quet QR).{Style.RESET_ALL}")
 
@@ -260,36 +313,7 @@ def main() -> None:
         # sau captcha Discord có thể chuyển sang /app, /verify rồi mới về /channels,
         # hoặc kẹt ở vòng lặp captcha -> url_contains("discord.com/channels") sẽ超时.
         logger.info(f"{timestamp()} {Fore.YELLOW}Dang cho token sau khi dang nhap (toi da 5 phut)...{Style.RESET_ALL}")
-        deadline = time.time() + 300
-        last_log = 0.0
-        token = None
-        browser_dead = False
-        global _last_api_log
-        while time.time() < deadline:
-            token = extract_token_from_browser(driver, quiet=True)
-            if token:
-                break
-            now = time.time()
-            if now - last_log >= 15:
-                last_log = now
-                try:
-                    url = driver.current_url
-                except Exception:
-                    browser_dead = True
-                    break
-                api_errors = recent_failed_api(driver)
-                api_sig = repr(api_errors)
-                api_note = ""
-                if api_errors and api_sig != _last_api_log:
-                    _last_api_log = api_sig
-                    api_note = " | API LOI: " + ", ".join(
-                        f"{x['status']} {x['path']}" for x in api_errors
-                    )
-                logger.info(
-                    f"{timestamp()} {Fore.YELLOW}Chua co token | URL: {url} "
-                    f"| Neu dang hien captcha, giai xong va cho them giay...{api_note}{Style.RESET_ALL}"
-                )
-            time.sleep(2)
+        token, browser_dead = wait_for_token(driver, timeout=300)
 
         if not token:
             reason = ("Browser da bi dong" if browser_dead else "Khong lay duoc token sau 5 phut")
