@@ -10,6 +10,10 @@ dashboard_state.json
 # Ignore all plain-text files (do not upload .txt)
 *.txt
 
+# Browser profile for Token_Tools/get_token.py (contains Discord session cookies)
+.chrome_profile/
+Token_Tools/.chrome_profile/
+
 # Virtual Environment
 .venv/
 venv/
