@@ -13,6 +13,8 @@ dashboard_state.json
 # Browser profile for Token_Tools/get_token.py (contains Discord session cookies)
 .chrome_profile/
 Token_Tools/.chrome_profile/
+# Latest temp-mail.io mailbox (runtime state, contains email address)
+Token_Tools/Discord-Account-Generator/mail_sessions.json
 
 # Virtual Environment
 .venv/

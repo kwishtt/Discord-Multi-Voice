@@ -13,7 +13,7 @@ import subprocess
 import logging
 from pathlib import Path
 from datetime import datetime
-from typing import Optional
+from typing import Any, Callable, Optional
 
 # Cấu hình logging
 logging.basicConfig(
@@ -87,13 +87,17 @@ def wait_for_token(
     timeout: float = 300,
     log_interval: float = 15.0,
     hint: str = "Chua co token | Neu dang hien captcha, giai xong va cho them giay...",
+    on_tick: Optional[Callable[[], Any]] = None,
 ) -> tuple[Optional[str], bool]:
     """Poll tới khi đọc được token trong browser.
 
     Trả ``(token, browser_dead)``; ``token=None`` nếu quá hạn hoặc browser bị đóng.
+    ``on_tick`` (nếu truyền) được gọi mỗi vòng poll để làm việc phụ (vd đọc
+    hộp thư ảo); lỗi trong callback chỉ log cảnh báo, không dừng vòng chờ.
     """
     deadline = time.time() + timeout
     last_log = 0.0
+    last_tick_error = 0.0
     token = None
     browser_dead = False
     global _last_api_log
@@ -120,6 +124,16 @@ def wait_for_token(
             logger.info(
                 f"{timestamp()} {Fore.YELLOW}{hint} | URL: {url}{api_note}{Style.RESET_ALL}"
             )
+        if on_tick is not None:
+            try:
+                on_tick()
+            except Exception as exc:
+                if now - last_tick_error >= 15.0:
+                    last_tick_error = now
+                    logger.warning(
+                        f"{timestamp()} {Fore.YELLOW}Loi xu ly phu (on_tick): "
+                        f"{str(exc).splitlines()[0]}{Style.RESET_ALL}"
+                    )
         time.sleep(2)
     return token, browser_dead
 
